@@ -89,6 +89,8 @@ class Config {
     String setCustomSetupPin(String pin) { return "123456".equals(pin) ? "연속된 숫자의 PIN은 사용할 수 없습니다." : null; }
     boolean isRemoteDoorUnlockEnabled() { return remoteDoorUnlockEnabled; }
     void setRemoteDoorUnlockEnabled(boolean enabled) { remoteDoorUnlockEnabled = enabled; }
+    boolean hasCrashReportEndpoint() { return false; }
+    String getCrashReportEndpoint() { return ""; }
     void setReloadListener(ReloadListener l) {}
     boolean isStandaloneMode() { return !isHaConfigured(); }
     String getConfigMode() { return isHaConfigured() ? "ha" : "standalone"; }
@@ -557,6 +559,9 @@ class LocalConfigServer {
         String getAppVersion();
         String resetToDefaults();
         JSONObject getDiagnosticsJson();
+        JSONObject getCrashReportJson();
+        JSONObject sendCrashReport();
+        void clearCrashReport();
         String getThemePack();
         String getEffTheme();
         String setCustomSetupPin(String pin);
@@ -569,6 +574,30 @@ class LocalConfigServer {
 }
 
 class MainActivity {}
+
+class CrashReporter {
+    interface SendCallback {
+        void onComplete(boolean ok, String message);
+    }
+    static final class SendResult {
+        final boolean ok;
+        final String message;
+        SendResult(boolean ok, String message) { this.ok = ok; this.message = message; }
+    }
+    static void install(Context context, Config config, String driverId) {}
+    static void addBreadcrumb(String event) {}
+    static boolean hasPendingReport(Context context) { return false; }
+    static JSONObject readPendingReport(Context context) { return null; }
+    static JSONObject readLastReport(Context context) { return null; }
+    static void dismissPendingReport(Context context) {}
+    static void clearAllReports(Context context) {}
+    static void sendPendingReportAsync(Context context, Config config, SendCallback cb) {
+        if (cb != null) cb.onComplete(false, "no endpoint");
+    }
+    static SendResult sendReportSync(Context context, Config config, boolean clearPendingAlways) {
+        return new SendResult(false, "no endpoint");
+    }
+}
 
 class R {
     static class drawable {

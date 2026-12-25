@@ -57,6 +57,8 @@ public final class WallpadCanvasView extends FrameLayout {
         void setAutoUpdateEnabled(boolean enabled);
         void setRemoteDoorUnlockEnabled(boolean enabled);
         void setStandbyMode(boolean standby);
+        void sendPendingCrashReport();
+        void dismissPendingCrashReport();
     }
 
     private final WallpadStateModel st;
@@ -903,14 +905,45 @@ public final class WallpadCanvasView extends FrameLayout {
     // ---------- Action Dispatch ----------
 
     private void openConfirm(String title, String desc, String icon, boolean danger, Runnable onOk) {
+        openConfirm(title, desc, icon, danger, "확인", "취소", onOk, null);
+    }
+
+    private void openConfirm(String title, String desc, String icon, boolean danger,
+                             String okLabel, String cancelLabel, Runnable onOk, Runnable onCancel) {
         st.confirmTitle = title;
         st.confirmDesc = desc;
         st.confirmIcon = icon;
         st.confirmDanger = danger;
+        st.confirmOkLabel = (okLabel != null && !okLabel.isEmpty()) ? okLabel : "확인";
+        st.confirmCancelLabel = (cancelLabel != null && !cancelLabel.isEmpty()) ? cancelLabel : "취소";
         st.confirmCallback = onOk;
+        st.confirmCancelCallback = onCancel;
         st.activeModal = WallpadStateModel.MODAL_CONFIRM;
         syncThemeAndScene();
         refreshVisibleSurfaces(currentMinuteKey());
+    }
+
+    public void promptPendingCrashReport() {
+        if (st.activeModal != WallpadStateModel.MODAL_NONE || st.isCallActive()) return;
+        openConfirm(
+                "이전 비정상 종료 리포트",
+                "앱이 예기치 않게 종료되었습니다. 개인정보를 제외한 오류 내용만 개발자에게 전송할까요?",
+                "shield",
+                false,
+                "보내기",
+                "건너뛰기",
+                new Runnable() {
+                    @Override public void run() {
+                        if (delegate != null) delegate.sendPendingCrashReport();
+                        st.showToast("오류 리포트를 전송합니다.", false);
+                        refreshVisibleSurfaces(currentMinuteKey());
+                    }
+                },
+                new Runnable() {
+                    @Override public void run() {
+                        if (delegate != null) delegate.dismissPendingCrashReport();
+                    }
+                });
     }
 
     private void callHa(String domain, String service, String jsonData, String optKey, Object optVal) {
@@ -931,15 +964,20 @@ public final class WallpadCanvasView extends FrameLayout {
             case WallpadHitPool.KIND_CLOSE_SETTINGS:
             case WallpadHitPool.KIND_CLOSE_WEATHER:
             case WallpadHitPool.KIND_CLOSE_OUTLETS:
-            case WallpadHitPool.KIND_CONFIRM_CANCEL:
+            case WallpadHitPool.KIND_CONFIRM_CANCEL: {
+                Runnable cancelCb = st.confirmCancelCallback;
                 st.activeModal = WallpadStateModel.MODAL_NONE;
                 st.confirmCallback = null;
+                st.confirmCancelCallback = null;
                 syncThemeAndScene();
+                if (cancelCb != null) cancelCb.run();
                 refreshVisibleSurfaces(currentMinuteKey());
                 return;
+            }
             case WallpadHitPool.KIND_CONFIRM_OK:
                 Runnable cb = st.confirmCallback;
                 st.confirmCallback = null;
+                st.confirmCancelCallback = null;
                 st.activeModal = WallpadStateModel.MODAL_NONE;
                 syncThemeAndScene();
                 if (cb != null) cb.run();

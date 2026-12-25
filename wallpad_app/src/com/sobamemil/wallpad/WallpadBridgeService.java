@@ -190,6 +190,68 @@ public class WallpadBridgeService extends Service {
         }
     }
 
+    public boolean hasPendingCrashReport() {
+        return CrashReporter.hasPendingReport(this);
+    }
+
+    public JSONObject getPendingCrashReportJson() {
+        return CrashReporter.readPendingReport(this);
+    }
+
+    public JSONObject getLastCrashReportJson() {
+        return CrashReporter.readLastReport(this);
+    }
+
+    public void sendPendingCrashReport(final CrashReporter.SendCallback onDone) {
+        CrashReporter.sendPendingReportAsync(this, config, new CrashReporter.SendCallback() {
+            @Override
+            public void onComplete(boolean ok, String message) {
+                scheduleUiNotify(0L);
+                if (onDone != null) onDone.onComplete(ok, message);
+            }
+        });
+    }
+
+    public void sendPendingCrashReport(final Runnable onDone) {
+        sendPendingCrashReport(new CrashReporter.SendCallback() {
+            @Override
+            public void onComplete(boolean ok, String message) {
+                if (onDone != null) onDone.run();
+            }
+        });
+    }
+
+    public void dismissPendingCrashReport() {
+        CrashReporter.dismissPendingReport(this);
+        scheduleUiNotify(0L);
+    }
+
+    public JSONObject buildCrashApiJson() {
+        JSONObject res = new JSONObject();
+        try {
+            JSONObject pending = getPendingCrashReportJson();
+            JSONObject last = getLastCrashReportJson();
+            JSONObject shown = pending != null ? pending : last;
+            res.put("ok", true);
+            res.put("hasPending", pending != null);
+            res.put("hasReport", shown != null);
+            res.put("endpointConfigured", config != null && config.hasCrashReportEndpoint());
+            res.put("report", shown != null ? shown : JSONObject.NULL);
+        } catch (Exception ignored) {}
+        return res;
+    }
+
+    private JSONObject sendCrashReportSync() {
+        CrashReporter.SendResult r = CrashReporter.sendReportSync(this, config, false);
+        scheduleUiNotify(0L);
+        JSONObject res = new JSONObject();
+        try {
+            res.put("ok", r.ok);
+            res.put("message", r.message);
+        } catch (Exception ignored) {}
+        return res;
+    }
+
     public JSONObject buildDiagnosticsJson() {
         JSONObject d = new JSONObject();
         try {
@@ -269,12 +331,17 @@ public class WallpadBridgeService extends Service {
         Log.i(TAG, "WallpadBridgeService onCreate");
 
         config = new Config(this);
+        CrashReporter.install(getApplicationContext(), config, "init");
+        CrashReporter.addBreadcrumb("service_start");
+        CrashReporter.addBreadcrumb("mode=" + config.getConfigMode());
         powerLockHelper = new PowerLockHelper(this);
         nativeElevatorSuppressor = new NativeElevatorSuppressor(this);
         ttsAudioManager = new TtsAudioManager(this, config);
         ttsAudioManager.setElevatorSuppressor(nativeElevatorSuppressor);
 
         wallpadDriver = WallpadDriverFactory.create(this);
+        CrashReporter.install(getApplicationContext(), config, wallpadDriver.getDriverId());
+        CrashReporter.addBreadcrumb("driver=" + wallpadDriver.getDriverId());
         wallpadDriver.setCustomization(config.getCustomization());
         wallpadDriver.addListener(new PamManager.Listener() {
             @Override
@@ -401,6 +468,12 @@ public class WallpadBridgeService extends Service {
             @Override public String getAppVersion() { return appUpdater.getCurrentVersion(); }
             @Override public String resetToDefaults() { return WallpadBridgeService.this.resetConfigToDefaults(); }
             @Override public JSONObject getDiagnosticsJson() { return WallpadBridgeService.this.buildDiagnosticsJson(); }
+            @Override public JSONObject getCrashReportJson() { return WallpadBridgeService.this.buildCrashApiJson(); }
+            @Override public JSONObject sendCrashReport() { return WallpadBridgeService.this.sendCrashReportSync(); }
+            @Override public void clearCrashReport() {
+                CrashReporter.clearAllReports(WallpadBridgeService.this);
+                scheduleUiNotify(0L);
+            }
             @Override public String getThemePack() { return config.getThemePack(); }
             @Override public String getEffTheme() { return WallpadBridgeService.this.resolveCurrentEffTheme(); }
             @Override public String setCustomSetupPin(String pin) { return WallpadBridgeService.this.setCustomSetupPin(pin); }
@@ -556,6 +629,7 @@ public class WallpadBridgeService extends Service {
             // Local UI snapshot only (NEVER published to MQTT)
             root.put("setupWebUrl", localConfigServer != null ? localConfigServer.getServerUrl() : "");
             root.put("setupPin", config.getSetupPin());
+            root.put("hasPendingCrashReport", hasPendingCrashReport());
             root.put("updater", appUpdater != null ? appUpdater.getStatusJson() : new JSONObject());
             JSONObject appl = new JSONObject();
             boolean wRun = (washerHighSinceMs > 0L);

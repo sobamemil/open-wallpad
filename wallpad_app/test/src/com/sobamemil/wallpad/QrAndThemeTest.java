@@ -113,6 +113,9 @@ public class QrAndThemeTest {
             @Override public String getAppVersion() { return "1.0.0"; }
             @Override public String resetToDefaults() { pinRef[0] = "246813"; return pinRef[0]; }
             @Override public org.json.JSONObject getDiagnosticsJson() { return new org.json.JSONObject(); }
+            @Override public org.json.JSONObject getCrashReportJson() { return new org.json.JSONObject(); }
+            @Override public org.json.JSONObject sendCrashReport() { return new org.json.JSONObject(); }
+            @Override public void clearCrashReport() {}
             @Override public String getThemePack() { return "ligne_claire"; }
             @Override public String getEffTheme() { return "night"; }
             @Override public String setCustomSetupPin(String pin) {

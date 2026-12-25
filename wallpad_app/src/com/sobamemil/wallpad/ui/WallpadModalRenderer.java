@@ -551,9 +551,11 @@ public final class WallpadModalRenderer {
             c.drawText(desc.substring(split).trim(), ml + 28f, mt + 140f, dP);
         }
 
-        th.drawComicButton(c, ml + 28, mb - 78, ml + 252, mb - 28, "취소", th.bgPanel, th.textPrimary, 16f, pressedIdx == hits.count, false);
+        String cancelLabel = (st.confirmCancelLabel != null && !st.confirmCancelLabel.isEmpty()) ? st.confirmCancelLabel : "취소";
+        String okLabel = (st.confirmOkLabel != null && !st.confirmOkLabel.isEmpty()) ? st.confirmOkLabel : "확인";
+        th.drawComicButton(c, ml + 28, mb - 78, ml + 252, mb - 28, cancelLabel, th.bgPanel, th.textPrimary, 16f, pressedIdx == hits.count, false);
         hits.add(ml + 28, mb - 78, ml + 252, mb - 28, WallpadHitPool.KIND_CONFIRM_CANCEL, null, null, 0, true, true, false);
-        th.drawComicButton(c, ml + 266, mb - 78, mr - 28, mb - 28, "확인",
+        th.drawComicButton(c, ml + 266, mb - 78, mr - 28, mb - 28, okLabel,
                 st.confirmDanger ? th.bgCoral : th.bgOchre,
                 st.confirmDanger ? th.textPrimary : th.ochreInk, 16f, pressedIdx == hits.count, false);
         hits.add(ml + 266, mb - 78, mr - 28, mb - 28, WallpadHitPool.KIND_CONFIRM_OK, null, null, 0, false, true, false);

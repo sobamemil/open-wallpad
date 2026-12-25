@@ -208,7 +208,10 @@ public final class WallpadStateModel {
     public String confirmDesc = "";
     public String confirmIcon = "shield";
     public boolean confirmDanger = false;
+    public String confirmOkLabel = "확인";
+    public String confirmCancelLabel = "취소";
     public Runnable confirmCallback = null;
+    public Runnable confirmCancelCallback = null;
 
     public String toastMsg = "";
     public boolean toastWarn = false;

@@ -57,6 +57,9 @@ public class LocalConfigServer {
         String getAppVersion();
         String resetToDefaults();
         JSONObject getDiagnosticsJson();
+        JSONObject getCrashReportJson();
+        JSONObject sendCrashReport();
+        void clearCrashReport();
         String getThemePack();
         String getEffTheme();
         String setCustomSetupPin(String pin);
@@ -466,13 +469,14 @@ public class LocalConfigServer {
         if ("GET".equals(method)) {
             return "/api/state".equals(path) || "/api/ha/catalog".equals(path)
                     || "/api/updater/status".equals(path) || "/api/backup".equals(path)
-                    || "/api/diagnostics".equals(path);
+                    || "/api/diagnostics".equals(path) || "/api/crash".equals(path);
         }
         if ("POST".equals(method)) {
             return "/api/config".equals(path) || "/api/devices".equals(path)
                     || "/api/updater/check".equals(path) || "/api/updater/install".equals(path)
                     || "/api/restore".equals(path) || "/api/pin/regenerate".equals(path)
-                    || "/api/pin/custom".equals(path) || "/api/reset".equals(path);
+                    || "/api/pin/custom".equals(path) || "/api/reset".equals(path)
+                    || "/api/crash/send".equals(path) || "/api/crash/clear".equals(path);
         }
         return false;
     }
@@ -500,6 +504,20 @@ public class LocalConfigServer {
         if ("GET".equals(req.method) && "/api/diagnostics".equals(req.path)) {
             JSONObject diag = host.getDiagnosticsJson();
             sendJsonResp(out, 200, "OK", diag != null ? diag : new JSONObject()); return;
+        }
+        if ("GET".equals(req.method) && "/api/crash".equals(req.path)) {
+            JSONObject cr = host.getCrashReportJson();
+            sendJsonResp(out, 200, "OK", cr != null ? cr : new JSONObject()); return;
+        }
+        if ("POST".equals(req.method) && "/api/crash/send".equals(req.path)) {
+            JSONObject sr = host.sendCrashReport();
+            sendJsonResp(out, 200, "OK", sr != null ? sr : LocalHttpCodec.errorJson("전송 실패")); return;
+        }
+        if ("POST".equals(req.method) && "/api/crash/clear".equals(req.path)) {
+            host.clearCrashReport();
+            JSONObject resp = new JSONObject();
+            LocalHttpCodec.putSafe(resp, "ok", Boolean.TRUE);
+            sendJsonResp(out, 200, "OK", resp); return;
         }
         if ("GET".equals(req.method) && "/api/backup".equals(req.path)) {
             byte[] bytes = LocalHttpCodec.buildSecretFreeBackup(host.getSafeConfigJson()).toString().getBytes(StandardCharsets.UTF_8);

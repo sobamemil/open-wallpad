@@ -40,10 +40,12 @@ javac --release 8 -Xlint:-options -encoding UTF-8 \
   -classpath "$OUT/json-stubs:$OUT/typecheck:$PLATFORM" \
   -d "$OUT/universal-classes" \
   "$DIR/src/com/sobamemil/wallpad/UniversalWallpadTest.java" \
-  "$DIR/src/com/sobamemil/wallpad/QrAndThemeTest.java"
+  "$DIR/src/com/sobamemil/wallpad/QrAndThemeTest.java" \
+  "$DIR/src/com/sobamemil/wallpad/CrashReporterTest.java"
 
 java -cp "$OUT/universal-classes:$OUT/json-stubs:$OUT/typecheck:$PLATFORM" com.sobamemil.wallpad.UniversalWallpadTest
 java -cp "$OUT/universal-classes:$OUT/json-stubs:$OUT/typecheck:$PLATFORM" com.sobamemil.wallpad.QrAndThemeTest
+java -cp "$OUT/universal-classes:$OUT/json-stubs:$OUT/typecheck:$PLATFORM" com.sobamemil.wallpad.CrashReporterTest
 
 echo "[4/4] Running card JS regression tests..."
 REPO_ROOT="$(cd "$DIR/../.." && pwd)"

@@ -332,6 +332,9 @@ public class UniversalWallpadTest {
                         .put("appVersion", "1.0.0")
                         .put("deviceSchemas", new JSONArray().put(new JSONObject().put("category", "light").put("commaxDevice", "light")));
             }
+            @Override public JSONObject getCrashReportJson() { return new JSONObject().put("ok", true).put("hasPending", false).put("hasReport", false); }
+            @Override public JSONObject sendCrashReport() { return new JSONObject().put("ok", false).put("message", "no endpoint"); }
+            @Override public void clearCrashReport() {}
             @Override public String getThemePack() { return "ligne_claire"; }
             @Override public String getEffTheme() { return "day"; }
             @Override public String setCustomSetupPin(String pin) {
@@ -487,6 +490,9 @@ public class UniversalWallpadTest {
             @Override public String getAppVersion() { return "1.0.0"; }
             @Override public String resetToDefaults() { return "246813"; }
             @Override public JSONObject getDiagnosticsJson() { return new JSONObject(); }
+            @Override public JSONObject getCrashReportJson() { return new JSONObject().put("ok", true).put("hasPending", false).put("hasReport", false); }
+            @Override public JSONObject sendCrashReport() { return new JSONObject().put("ok", false).put("message", "no endpoint"); }
+            @Override public void clearCrashReport() {}
             @Override public String getThemePack() { return "ligne_claire"; }
             @Override public String getEffTheme() { return "night"; }
             @Override public String setCustomSetupPin(String pin) { return Config.validateCustomSetupPin(pin); }
@@ -588,6 +594,9 @@ public class UniversalWallpadTest {
             @Override public String getAppVersion() { return "1.0.0"; }
             @Override public String resetToDefaults() { return "246813"; }
             @Override public JSONObject getDiagnosticsJson() { return new JSONObject(); }
+            @Override public JSONObject getCrashReportJson() { return new JSONObject().put("ok", true).put("hasPending", false).put("hasReport", false); }
+            @Override public JSONObject sendCrashReport() { return new JSONObject().put("ok", false).put("message", "no endpoint"); }
+            @Override public void clearCrashReport() {}
             @Override public String getThemePack() { return "ligne_claire"; }
             @Override public String getEffTheme() { return "day"; }
             @Override public String setCustomSetupPin(String pin) { return Config.validateCustomSetupPin(pin); }

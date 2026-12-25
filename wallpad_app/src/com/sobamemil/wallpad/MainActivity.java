@@ -44,6 +44,7 @@ public class MainActivity extends Activity implements WallpadBridgeService.UiLis
     private boolean lastToastWasActive = false;
     private long lastInactivityCheckMs = 0L;
     private String pendingTab = null;
+    private boolean crashPromptShownThisLaunch = false;
 
     private final Runnable ticker1s = new Runnable() {
         @Override
@@ -81,6 +82,8 @@ public class MainActivity extends Activity implements WallpadBridgeService.UiLis
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        CrashReporter.install(getApplicationContext(), new Config(this), "init");
+        CrashReporter.addBreadcrumb("main_create");
 
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         applyImmersiveMode();
@@ -112,7 +115,9 @@ public class MainActivity extends Activity implements WallpadBridgeService.UiLis
 
         WallpadBridgeService svc = WallpadBridgeService.getInstance();
         if (svc != null) {
-            stateModel.setSnapshot(svc.buildFullStateSnapshot());
+            JSONObject initialSnap = svc.buildFullStateSnapshot();
+            stateModel.setSnapshot(initialSnap);
+            maybePromptCrashReport(initialSnap);
         }
         canvasView.onStateUpdated();
         WallpadBridgeService.setUiListener(this);
@@ -201,8 +206,17 @@ public class MainActivity extends Activity implements WallpadBridgeService.UiLis
                 if (stateModel == null || canvasView == null) return;
                 stateModel.setSnapshot(stateSnapshot);
                 canvasView.onStateUpdated();
+                maybePromptCrashReport(stateSnapshot);
             }
         });
+    }
+
+    private void maybePromptCrashReport(JSONObject stateSnapshot) {
+        if (crashPromptShownThisLaunch || stateSnapshot == null || canvasView == null) return;
+        if (stateSnapshot.optBoolean("hasPendingCrashReport", false)) {
+            crashPromptShownThisLaunch = true;
+            canvasView.promptPendingCrashReport();
+        }
     }
 
     private void checkInactivityAndSchedule() {
@@ -497,5 +511,29 @@ public class MainActivity extends Activity implements WallpadBridgeService.UiLis
     @Override public void setStandbyMode(boolean standby) {
         WallpadBridgeService svc = WallpadBridgeService.getInstance();
         if (svc != null) svc.setStandbyMode(standby);
+    }
+
+    @Override public void sendPendingCrashReport() {
+        WallpadBridgeService svc = WallpadBridgeService.getInstance();
+        if (svc == null) return;
+        svc.sendPendingCrashReport(new CrashReporter.SendCallback() {
+            @Override
+            public void onComplete(final boolean ok, final String message) {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (stateModel != null && canvasView != null) {
+                            stateModel.showToast(message, !ok);
+                            canvasView.onStateUpdated();
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    @Override public void dismissPendingCrashReport() {
+        WallpadBridgeService svc = WallpadBridgeService.getInstance();
+        if (svc != null) svc.dismissPendingCrashReport();
     }
 }

@@ -57,6 +57,7 @@ public class Config {
     private static final String KEY_WEATHER_CUSTOM = "cfg_weather_custom";
     private static final String KEY_GITHUB_REPO = "cfg_github_repo";
     private static final String KEY_AUTO_UPDATE = "cfg_auto_update";
+    private static final String KEY_CRASH_REPORT_ENDPOINT = "cfg_crash_report_endpoint";
     private static final String KEY_REMOTE_DOOR_UNLOCK_ENABLED = "cfg_remote_door_unlock_enabled";
     private static final String KEY_SETUP_PIN = "cfg_setup_pin";
     private static final String KEY_THEME_PACK = "cfg_theme_pack";
@@ -93,6 +94,7 @@ public class Config {
     private volatile boolean useCustomWeatherCoords = false;
     private volatile String githubRepo = "";
     private volatile boolean autoUpdateEnabled = false;
+    private volatile String crashReportEndpoint = "";
     private volatile boolean remoteDoorUnlockEnabled = false;
     private volatile DeviceCustomization customization = DeviceCustomization.empty();
 
@@ -188,6 +190,8 @@ public class Config {
         this.autoUpdateEnabled = prefs.contains(KEY_AUTO_UPDATE)
                 ? prefs.getBoolean(KEY_AUTO_UPDATE, false)
                 : assetDefaults.optBoolean("autoUpdateEnabled", false);
+        String rawCrashEp = prefStr(KEY_CRASH_REPORT_ENDPOINT, assetDefaults.optString("crashReportEndpoint", "")).trim();
+        this.crashReportEndpoint = CrashReporter.isValidCrashEndpoint(rawCrashEp) ? rawCrashEp : "";
         this.remoteDoorUnlockEnabled = prefs.contains(KEY_REMOTE_DOOR_UNLOCK_ENABLED)
                 ? prefs.getBoolean(KEY_REMOTE_DOOR_UNLOCK_ENABLED, false)
                 : assetDefaults.optBoolean("remoteDoorUnlockEnabled", false);
@@ -344,6 +348,23 @@ public class Config {
         this.autoUpdateEnabled = enabled;
         prefs.edit().putBoolean(KEY_AUTO_UPDATE, enabled).apply();
         notifyReloadListeners();
+    }
+
+    public String getCrashReportEndpoint() {
+        return crashReportEndpoint;
+    }
+
+    public boolean hasCrashReportEndpoint() {
+        return crashReportEndpoint != null && !crashReportEndpoint.isEmpty();
+    }
+
+    public boolean setCrashReportEndpoint(String endpoint) {
+        String clean = endpoint == null ? "" : endpoint.trim();
+        if (!CrashReporter.isValidCrashEndpoint(clean)) return false;
+        this.crashReportEndpoint = clean;
+        prefs.edit().putString(KEY_CRASH_REPORT_ENDPOINT, clean).apply();
+        notifyReloadListeners();
+        return true;
     }
 
     public boolean isRemoteDoorUnlockEnabled() {
@@ -651,6 +672,8 @@ public class Config {
             o.put("lobbyCertPinCount", getLobbyCertPinCount());
             o.put("githubRepo", githubRepo);
             o.put("autoUpdateEnabled", autoUpdateEnabled);
+            o.put("crashReportEndpoint", CrashReporter.maskEndpoint(crashReportEndpoint));
+            o.put("crashReportEndpointConfigured", hasCrashReportEndpoint());
             o.put("remoteDoorUnlockEnabled", remoteDoorUnlockEnabled);
             o.put("themePack", getThemePack());
             o.put("standbyTimeoutSec", getStandbyTimeoutSec());
@@ -790,6 +813,21 @@ public class Config {
         }
         if (update.has("autoUpdateEnabled")) {
             ed.putBoolean(KEY_AUTO_UPDATE, update.optBoolean("autoUpdateEnabled", false));
+        }
+        if (update.optBoolean("clearCrashReportEndpoint", false)) {
+            ed.putString(KEY_CRASH_REPORT_ENDPOINT, "");
+        } else if (update.has("crashReportEndpoint")) {
+            String ep = update.optString("crashReportEndpoint", "").trim();
+            String curMasked = CrashReporter.maskEndpoint(this.crashReportEndpoint);
+            if (ep.isEmpty()) {
+                ed.putString(KEY_CRASH_REPORT_ENDPOINT, "");
+            } else if (!NetworkGuard.isMaskedSecret(ep) && !ep.equals(curMasked)) {
+                if (!CrashReporter.isValidCrashEndpoint(ep)) {
+                    Log.w(TAG, "Rejected invalid crashReportEndpoint (must be HTTPS Sentry DSN or HTTPS URL)");
+                    return false;
+                }
+                ed.putString(KEY_CRASH_REPORT_ENDPOINT, ep);
+            }
         }
         if (update.has("remoteDoorUnlockEnabled") && !isWebWritableConfigKey("remoteDoorUnlockEnabled")) {
             Log.w(TAG, "Ignored remoteDoorUnlockEnabled in Web API config update (physical touchscreen only)");
