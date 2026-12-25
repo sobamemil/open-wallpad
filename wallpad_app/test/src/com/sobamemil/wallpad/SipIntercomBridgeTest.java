@@ -1495,9 +1495,12 @@ public class SipIntercomBridgeTest {
                     @Override public void run() {
                         try {
                             Socket s = teSrv.accept();
+                            s.setSoTimeout(500);
+                            try { s.getInputStream().read(new byte[4096]); } catch (Exception ignored) {}
                             OutputStream os = s.getOutputStream();
                             os.write("HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip\r\nContent-Length: 5\r\n\r\n<ok/>".getBytes(StandardCharsets.UTF_8));
                             os.flush();
+                            try { s.shutdownOutput(); } catch (Exception ignored) {}
                             s.close();
                         } catch (Exception ignored) {}
                     }
@@ -1520,9 +1523,12 @@ public class SipIntercomBridgeTest {
                     @Override public void run() {
                         try {
                             Socket s = trSrv.accept();
+                            s.setSoTimeout(500);
+                            try { s.getInputStream().read(new byte[4096]); } catch (Exception ignored) {}
                             OutputStream os = s.getOutputStream();
                             os.write("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n<ok/>TRAILING_GARBAGE".getBytes(StandardCharsets.UTF_8));
                             os.flush();
+                            try { s.shutdownOutput(); } catch (Exception ignored) {}
                             s.close();
                         } catch (Exception ignored) {}
                     }
@@ -1783,9 +1789,12 @@ public class SipIntercomBridgeTest {
                     @Override public void run() {
                         try {
                             Socket s = bareLfSrv.accept();
+                            s.setSoTimeout(500);
+                            try { s.getInputStream().read(new byte[4096]); } catch (Exception ignored) {}
                             OutputStream os = s.getOutputStream();
                             os.write("HTTP/1.1 200 OK\nTransfer-Encoding: chunked\r\n\r\n<ok/>".getBytes(StandardCharsets.UTF_8));
                             os.flush();
+                            try { s.shutdownOutput(); } catch (Exception ignored) {}
                             s.close();
                         } catch (Exception ignored) {}
                     }
