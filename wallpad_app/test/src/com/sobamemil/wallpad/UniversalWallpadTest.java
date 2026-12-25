@@ -8,7 +8,9 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
 import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -44,6 +46,9 @@ public class UniversalWallpadTest {
         });
         test("AppUpdater SemVer, release JSON parsing, SHA-256 pass & mismatch", new TestBody() {
             @Override public void run() throws Exception { testAppUpdaterHelpers(); }
+        });
+        test("AppUpdater real loopback HTTP E2E (Accept header, 302 redirect, SHA-256, 404 & Config default repo)", new TestBody() {
+            @Override public void run() throws Exception { testAppUpdaterLoopbackE2E(); }
         });
         test("LocalConfigServer real loopback HTTP E2E (auth, lockout, cookie, devices, 404)", new TestBody() {
             @Override public void run() throws Exception { testLocalConfigServerE2E(); }
@@ -250,6 +255,170 @@ public class UniversalWallpadTest {
             check(!AppUpdater.verifySha256(tmp, hex.toString().replace('a', 'b').replaceFirst("^.", "0")), "Mismatched SHA-256 fails");
         } finally {
             tmp.delete();
+        }
+    }
+
+    private static void testAppUpdaterLoopbackE2E() throws Exception {
+        check("sobamemil/open-wallpad".equals(Config.DEFAULT_GITHUB_REPO),
+                "Config.DEFAULT_GITHUB_REPO must equal sobamemil/open-wallpad");
+        check("sobamemil/open-wallpad".equals(Config.resolveGithubRepo(false, "", "")),
+                "Empty pref & asset must default to DEFAULT_GITHUB_REPO");
+        check("custom/fork".equals(Config.resolveGithubRepo(false, "", "custom/fork")),
+                "Asset repo overrides default when pref absent");
+        check("".equals(Config.resolveGithubRepo(true, "", "custom/fork")),
+                "Explicitly cleared pref preserves empty repo");
+        check("user/custom".equals(Config.resolveGithubRepo(true, "user/custom", "")),
+                "Pref repo overrides default");
+
+        check(AppUpdater.isAllowedLoopbackHttpUrl("http://127.0.0.1:8080/x"), "Loopback IPv4 allowed for test");
+        check(!AppUpdater.isAllowedLoopbackHttpUrl("http://192.168.1.10:8080/x"), "Non-loopback LAN rejected for test");
+        check(!AppUpdater.isAllowedLoopbackHttpUrl("http://example.com/x"), "Public HTTP rejected for test");
+        check("릴리즈 없음 (저장소 공개 여부 확인)".equals(AppUpdater.formatCheckFailureMessage("HTTP 404")),
+                "HTTP 404 message should be user-friendly");
+        check("확인 실패 (timeout)".equals(AppUpdater.formatCheckFailureMessage("timeout")),
+                "Non-404 error message should be concise");
+
+        final byte[] apkPayload = "fake-wallpad-apk-binary-payload-v2".getBytes(StandardCharsets.UTF_8);
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(apkPayload);
+        final StringBuilder shaHex = new StringBuilder(64);
+        for (int i = 0; i < digest.length; i++) {
+            shaHex.append(String.format(Locale.US, "%02x", Integer.valueOf(digest[i] & 0xFF)));
+        }
+        final String[] capturedApiAccept = new String[] { "" };
+        final String[] capturedRedirectAccept = new String[] { "" };
+        final String[] capturedUa = new String[] { "" };
+        final ServerSocket server = new ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"));
+        final int port = server.getLocalPort();
+        final String baseUrl = "http://127.0.0.1:" + port;
+        final String releaseJson = "{\"tag_name\":\"v2.1.0\",\"body\":\"OTA fix\",\"assets\":["
+                + "{\"name\":\"wallpad-home.apk\",\"size\":" + apkPayload.length
+                + ",\"browser_download_url\":\"" + baseUrl + "/dl/wallpad-home.apk\"},"
+                + "{\"name\":\"wallpad-home.apk.sha256\",\"size\":90"
+                + ",\"browser_download_url\":\"" + baseUrl + "/dl/wallpad-home.apk.sha256\"}]}";
+
+        Thread srvThread = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                while (!server.isClosed()) {
+                    Socket sock = null;
+                    try {
+                        sock = server.accept();
+                        sock.setSoTimeout(3000);
+                        InputStream in = sock.getInputStream();
+                        StringBuilder hdr = new StringBuilder();
+                        int prev = -1, cur;
+                        while ((cur = in.read()) != -1) {
+                            hdr.append((char) cur);
+                            int len = hdr.length();
+                            if (len >= 4 && hdr.charAt(len - 4) == '\r' && hdr.charAt(len - 3) == '\n'
+                                    && hdr.charAt(len - 2) == '\r' && hdr.charAt(len - 1) == '\n') {
+                                break;
+                            }
+                            if (len > 8192) break;
+                            prev = cur;
+                        }
+                        String[] lines = hdr.toString().split("\r\n");
+                        if (lines.length == 0) continue;
+                        String[] reqLine = lines[0].split(" ");
+                        String path = reqLine.length >= 2 ? reqLine[1] : "/";
+                        String accept = "", ua = "";
+                        for (int i = 1; i < lines.length; i++) {
+                            int colon = lines[i].indexOf(':');
+                            if (colon <= 0) continue;
+                            String k = lines[i].substring(0, colon).trim().toLowerCase(Locale.US);
+                            String v = lines[i].substring(colon + 1).trim();
+                            if ("accept".equals(k)) accept = v;
+                            if ("user-agent".equals(k)) ua = v;
+                        }
+                        OutputStream out = sock.getOutputStream();
+                        if ("/repos/sobamemil/open-wallpad/releases/latest".equals(path)) {
+                            capturedApiAccept[0] = accept;
+                            capturedUa[0] = ua;
+                            String resp = "HTTP/1.1 302 Found\r\nLocation: " + baseUrl + "/release-json\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                            out.write(resp.getBytes(StandardCharsets.US_ASCII));
+                        } else if ("/release-json".equals(path)) {
+                            capturedRedirectAccept[0] = accept;
+                            byte[] body = releaseJson.getBytes(StandardCharsets.UTF_8);
+                            String resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "
+                                    + body.length + "\r\nConnection: close\r\n\r\n";
+                            out.write(resp.getBytes(StandardCharsets.US_ASCII));
+                            out.write(body);
+                        } else if ("/dl/wallpad-home.apk.sha256".equals(path)) {
+                            byte[] body = (shaHex.toString() + "  wallpad-home.apk\n").getBytes(StandardCharsets.UTF_8);
+                            String resp = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: "
+                                    + body.length + "\r\nConnection: close\r\n\r\n";
+                            out.write(resp.getBytes(StandardCharsets.US_ASCII));
+                            out.write(body);
+                        } else if ("/dl/wallpad-home.apk".equals(path)) {
+                            String resp = "HTTP/1.1 302 Found\r\nLocation: " + baseUrl + "/cdn/wallpad-home.apk\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                            out.write(resp.getBytes(StandardCharsets.US_ASCII));
+                        } else if ("/cdn/wallpad-home.apk".equals(path)) {
+                            String resp = "HTTP/1.1 200 OK\r\nContent-Type: application/vnd.android.package-archive\r\nContent-Length: "
+                                    + apkPayload.length + "\r\nConnection: close\r\n\r\n";
+                            out.write(resp.getBytes(StandardCharsets.US_ASCII));
+                            out.write(apkPayload);
+                        } else {
+                            String resp = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                            out.write(resp.getBytes(StandardCharsets.US_ASCII));
+                        }
+                        out.flush();
+                    } catch (Exception ignored) {
+                    } finally {
+                        if (sock != null) try { sock.close(); } catch (Exception ignored) {}
+                    }
+                }
+            }
+        });
+        srvThread.setDaemon(true);
+        srvThread.start();
+
+        File tmpApk = File.createTempFile("wp-ota-e2e-", ".apk");
+        try {
+            String apiUrl = baseUrl + "/repos/sobamemil/open-wallpad/releases/latest";
+            String body = AppUpdater.httpGetString(apiUrl, true, true, "OpenWallpadUpdater/1.0.0");
+            check("application/vnd.github+json".equals(capturedApiAccept[0]),
+                    "Accept header must be set before connect on hop 0, got: " + capturedApiAccept[0]);
+            check(!"application/vnd.github+json".equals(capturedRedirectAccept[0]),
+                    "API Accept header must not be forced onto redirect hop > 0");
+            check("OpenWallpadUpdater/1.0.0".equals(capturedUa[0]),
+                    "User-Agent header mismatch: " + capturedUa[0]);
+
+            AppUpdater.ReleaseInfo rel = AppUpdater.parseReleaseJson(body);
+            check(rel != null && "2.1.0".equals(rel.version), "Parsed redirected release JSON");
+            check("wallpad-home.apk".equals(rel.apkName), "Parsed APK name");
+
+            String shaText = AppUpdater.httpGetString(rel.sha256Url, false, true, "OpenWallpadUpdater/1.0.0");
+            String expectedSha = AppUpdater.parseSha256Text(shaText, rel.apkName);
+            check(shaHex.toString().equals(expectedSha), "Downloaded .sha256 matches expected digest");
+
+            HttpURLConnection apkConn = AppUpdater.openHttpConnectionWithRedirects(
+                    rel.apkUrl, false, true, "OpenWallpadUpdater/1.0.0");
+            InputStream is = null;
+            FileOutputStream fos = null;
+            try {
+                is = apkConn.getInputStream();
+                fos = new FileOutputStream(tmpApk);
+                byte[] buf = new byte[1024];
+                int n;
+                while ((n = is.read(buf)) > 0) fos.write(buf, 0, n);
+                fos.flush();
+            } finally {
+                if (fos != null) try { fos.close(); } catch (Exception ignored) {}
+                if (is != null) try { is.close(); } catch (Exception ignored) {}
+                apkConn.disconnect();
+            }
+            check(AppUpdater.verifySha256(tmpApk, expectedSha), "Downloaded APK passed SHA-256 verification");
+
+            boolean got404 = false;
+            try {
+                AppUpdater.httpGetString(baseUrl + "/missing", true, true, "OpenWallpadUpdater/1.0.0");
+            } catch (Exception e) {
+                got404 = "릴리즈 없음 (저장소 공개 여부 확인)".equals(AppUpdater.formatCheckFailureMessage(e.getMessage()));
+            }
+            check(got404, "404 response must map to helpful Korean statusMessage");
+        } finally {
+            tmpApk.delete();
+            try { server.close(); } catch (Exception ignored) {}
         }
     }
 

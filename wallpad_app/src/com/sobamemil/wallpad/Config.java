@@ -63,6 +63,7 @@ public class Config {
     private static final String KEY_THEME_PACK = "cfg_theme_pack";
     private static final String KEY_CUSTOMIZATION_JSON = "cfg_customization_json";
     public static final String DEFAULT_THEME_PACK = "ligne_claire";
+    public static final String DEFAULT_GITHUB_REPO = "sobamemil/open-wallpad";
 
     public interface ReloadListener {
         void onConfigReloaded();
@@ -92,7 +93,7 @@ public class Config {
     private volatile double weatherLat = 37.5665;
     private volatile double weatherLon = 126.9780;
     private volatile boolean useCustomWeatherCoords = false;
-    private volatile String githubRepo = "";
+    private volatile String githubRepo = DEFAULT_GITHUB_REPO;
     private volatile boolean autoUpdateEnabled = false;
     private volatile String crashReportEndpoint = "";
     private volatile boolean remoteDoorUnlockEnabled = false;
@@ -186,7 +187,10 @@ public class Config {
         this.weatherLat = parseDoubleSafe(prefStr(KEY_WEATHER_LAT, String.valueOf(defaultLat)), preset.lat);
         this.weatherLon = parseDoubleSafe(prefStr(KEY_WEATHER_LON, String.valueOf(defaultLon)), preset.lon);
 
-        this.githubRepo = sanitizeGithubRepo(prefStr(KEY_GITHUB_REPO, assetDefaults.optString("githubRepo", "")));
+        this.githubRepo = resolveGithubRepo(
+                prefs.contains(KEY_GITHUB_REPO),
+                prefs.getString(KEY_GITHUB_REPO, ""),
+                assetDefaults.optString("githubRepo", ""));
         this.autoUpdateEnabled = prefs.contains(KEY_AUTO_UPDATE)
                 ? prefs.getBoolean(KEY_AUTO_UPDATE, false)
                 : assetDefaults.optBoolean("autoUpdateEnabled", false);
@@ -808,7 +812,9 @@ public class Config {
             ed.putString(KEY_WEATHER_LON, String.valueOf(p.lon));
         }
 
-        if (update.has("githubRepo")) {
+        if (update.optBoolean("clearGithubRepo", false)) {
+            ed.putString(KEY_GITHUB_REPO, "");
+        } else if (update.has("githubRepo")) {
             ed.putString(KEY_GITHUB_REPO, sanitizeGithubRepo(update.optString("githubRepo", "")));
         }
         if (update.has("autoUpdateEnabled")) {
@@ -907,6 +913,14 @@ public class Config {
         } catch (Exception e) {
             return fallback;
         }
+    }
+
+    static String resolveGithubRepo(boolean hasPref, String prefVal, String assetVal) {
+        if (hasPref) {
+            return sanitizeGithubRepo(prefVal);
+        }
+        String assetRepo = sanitizeGithubRepo(assetVal);
+        return assetRepo.isEmpty() ? DEFAULT_GITHUB_REPO : assetRepo;
     }
 
     private static String sanitizeGithubRepo(String raw) {

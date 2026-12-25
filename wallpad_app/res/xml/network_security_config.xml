@@ -7,5 +7,10 @@
   hosts in Java for all outbound clients.
 -->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="true" />
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/bundled_roots" />
+        </trust-anchors>
+    </base-config>
 </network-security-config>

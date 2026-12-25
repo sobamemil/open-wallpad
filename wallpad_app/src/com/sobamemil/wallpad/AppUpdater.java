@@ -2,6 +2,7 @@ package com.sobamemil.wallpad;
 
 import android.app.PendingIntent;
 import android.app.admin.DevicePolicyManager;
+import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
@@ -21,6 +22,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.URI;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -39,6 +41,7 @@ public class AppUpdater {
     private static final long CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L;
     private static final long MAX_APK_BYTES = 60L * 1024L * 1024L;
     private static final int MAX_REDIRECTS = 5;
+    private static final String APK_MIME_TYPE = "application/vnd.android.package-archive";
 
     public interface Listener {
         void onUpdaterStatusChanged();
@@ -315,7 +318,7 @@ public class AppUpdater {
                     : ("최신 버전 (v" + currentVersion + ") 사용 중");
         } catch (Exception e) {
             lastError = e.getMessage() != null ? e.getMessage() : "조회 실패";
-            statusMessage = "업데이트 확인 실패";
+            statusMessage = formatCheckFailureMessage(lastError);
             Log.w(TAG, "Update check failed: " + lastError);
         }
         notifyListener();
@@ -390,7 +393,7 @@ public class AppUpdater {
     }
 
     private void downloadGithubFile(String initialUrl, File outFile) throws IOException {
-        HttpURLConnection conn = openGithubConnection(initialUrl);
+        HttpURLConnection conn = openGithubConnection(initialUrl, false);
         InputStream is = null;
         FileOutputStream fos = null;
         try {
@@ -425,17 +428,49 @@ public class AppUpdater {
         }
     }
 
-    private HttpURLConnection openGithubConnection(String startUrl) throws IOException {
+    static String formatCheckFailureMessage(String err) {
+        if (err != null && err.contains("HTTP 404")) {
+            return "릴리즈 없음 (저장소 공개 여부 확인)";
+        }
+        String shortErr = (err == null || err.trim().isEmpty()) ? "조회 실패" : err.trim();
+        if (shortErr.length() > 48) {
+            shortErr = shortErr.substring(0, 48) + "...";
+        }
+        return "확인 실패 (" + shortErr + ")";
+    }
+
+    static boolean isAllowedLoopbackHttpUrl(String urlStr) {
+        if (urlStr == null) return false;
+        try {
+            URI uri = new URI(urlStr.trim());
+            if (!"http".equalsIgnoreCase(uri.getScheme())) return false;
+            String host = NetworkGuard.normalizeHost(uri.getHost());
+            return "127.0.0.1".equals(host) || "localhost".equals(host) || "::1".equals(host);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    static HttpURLConnection openHttpConnectionWithRedirects(String startUrl, boolean isApi,
+                                                             boolean allowLoopbackForTest,
+                                                             String userAgent) throws IOException {
         String cur = startUrl;
+        String ua = (userAgent == null || userAgent.trim().isEmpty()) ? "OpenWallpadUpdater" : userAgent;
         for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
-            if (!NetworkGuard.isAllowedGithubAssetUrl(cur)) {
+            boolean allowed = allowLoopbackForTest
+                    ? (isAllowedLoopbackHttpUrl(cur) || NetworkGuard.isAllowedGithubAssetUrl(cur))
+                    : NetworkGuard.isAllowedGithubAssetUrl(cur);
+            if (!allowed) {
                 throw new SecurityException("Blocked disallowed redirect/host");
             }
             HttpURLConnection conn = (HttpURLConnection) new URL(cur).openConnection();
             conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(6000);
             conn.setReadTimeout(30000);
-            conn.setRequestProperty("User-Agent", "OpenWallpadUpdater/" + currentVersion);
+            conn.setRequestProperty("User-Agent", ua);
+            if (hop == 0 && isApi) {
+                conn.setRequestProperty("Accept", "application/vnd.github+json");
+            }
             int code = conn.getResponseCode();
             if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
                 String loc = conn.getHeaderField("Location");
@@ -453,9 +488,9 @@ public class AppUpdater {
         throw new IOException("Too many redirects");
     }
 
-    private String httpGetString(String urlStr, boolean isApi) throws IOException {
-        HttpURLConnection conn = openGithubConnection(urlStr);
-        if (isApi) conn.setRequestProperty("Accept", "application/vnd.github+json");
+    static String httpGetString(String urlStr, boolean isApi,
+                                boolean allowLoopbackForTest, String userAgent) throws IOException {
+        HttpURLConnection conn = openHttpConnectionWithRedirects(urlStr, isApi, allowLoopbackForTest, userAgent);
         InputStream is = null;
         try {
             is = conn.getInputStream();
@@ -472,6 +507,14 @@ public class AppUpdater {
             if (is != null) try { is.close(); } catch (IOException ignored) {}
             conn.disconnect();
         }
+    }
+
+    private HttpURLConnection openGithubConnection(String startUrl, boolean isApi) throws IOException {
+        return openHttpConnectionWithRedirects(startUrl, isApi, false, "OpenWallpadUpdater/" + currentVersion);
+    }
+
+    private String httpGetString(String urlStr, boolean isApi) throws IOException {
+        return httpGetString(urlStr, isApi, false, "OpenWallpadUpdater/" + currentVersion);
     }
 
     @SuppressWarnings("deprecation")
@@ -521,10 +564,18 @@ public class AppUpdater {
     private void launchInteractiveInstall(File apkFile) {
         Uri uri = ApkFileProvider.buildApkUri(apkFile.getName());
         Intent intent = new Intent(Intent.ACTION_INSTALL_PACKAGE);
-        intent.setData(uri);
+        intent.setDataAndType(uri, APK_MIME_TYPE);
+        intent.setClipData(ClipData.newRawUri("apk", uri));
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
         intent.putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true);
         intent.putExtra(Intent.EXTRA_RETURN_RESULT, false);
+        PackageManager pm = context.getPackageManager();
+        if (pm != null && intent.resolveActivity(pm) == null) {
+            intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(uri, APK_MIME_TYPE);
+            intent.setClipData(ClipData.newRawUri("apk", uri));
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        }
         context.startActivity(intent);
         statusMessage = "설치 화면에서 설치를 완료하세요.";
     }
