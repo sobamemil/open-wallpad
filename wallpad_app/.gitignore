@@ -1,0 +1,9 @@
+local_config.json
+keystore.jks
+*.jks
+*.bak*
+.DS_Store
+build/
+assets/config.json
+*.apk
+*.idsig

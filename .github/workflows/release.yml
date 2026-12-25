@@ -1,0 +1,130 @@
+name: Wallpad Android CI & Release
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, master ]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Verify tag matches AndroidManifest versionName
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          MANIFEST_VER="$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' wallpad_app/AndroidManifest.xml | head -n1)"
+          if [ -z "$MANIFEST_VER" ]; then
+            echo "ERROR: Could not extract android:versionName from AndroidManifest.xml"
+            exit 1
+          fi
+          EXPECTED_TAG="v${MANIFEST_VER}"
+          if [ "${GITHUB_REF_NAME}" != "$EXPECTED_TAG" ]; then
+            echo "ERROR: Tag ${GITHUB_REF_NAME} does not match AndroidManifest versionName (${EXPECTED_TAG})"
+            exit 1
+          fi
+          echo "Tag matches manifest version: ${EXPECTED_TAG}"
+
+      - name: Set up JDK 17 (Java 8 release target)
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK components (using preinstalled ANDROID_SDK_ROOT)
+        run: |
+          SDK_BIN="${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDK_BIN" ]; then
+            SDK_BIN="$(command -v sdkmanager)"
+          fi
+          yes | "$SDK_BIN" --licenses > /dev/null || true
+          "$SDK_BIN" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Decode signing keystore (required on release tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          WALLPAD_KEYSTORE_BASE64: ${{ secrets.WALLPAD_KEYSTORE_BASE64 }}
+          WALLPAD_KEYSTORE_PASS: ${{ secrets.WALLPAD_KEYSTORE_PASS }}
+        run: |
+          if [ -z "${WALLPAD_KEYSTORE_BASE64}" ] || [ -z "${WALLPAD_KEYSTORE_PASS}" ]; then
+            echo "ERROR: WALLPAD_KEYSTORE_BASE64 and WALLPAD_KEYSTORE_PASS secrets are required on release tag builds"
+            exit 1
+          fi
+          printf '%s' "$WALLPAD_KEYSTORE_BASE64" | base64 -d > wallpad_app/keystore.jks
+
+      - name: Clean build signed release APK without private local_config.json
+        if: startsWith(github.ref, 'refs/tags/v')
+        working-directory: wallpad_app
+        env:
+          WALLPAD_KEYSTORE_PASS: ${{ secrets.WALLPAD_KEYSTORE_PASS }}
+          WALLPAD_KEY_ALIAS: ${{ secrets.WALLPAD_KEY_ALIAS }}
+        run: |
+          rm -f local_config.json
+          if [ -z "${WALLPAD_KEY_ALIAS}" ]; then
+            export WALLPAD_KEY_ALIAS="wallpad"
+          fi
+          ./build.sh
+
+      - name: Clean build CI APK without signing secrets or private local_config.json
+        if: "!startsWith(github.ref, 'refs/tags/v')"
+        working-directory: wallpad_app
+        run: |
+          rm -f local_config.json
+          export WALLPAD_KEY_ALIAS="wallpad"
+          export WALLPAD_KEYSTORE_PASS="$(openssl rand -hex 16)"
+          ./build.sh
+
+      - name: Run unit & loopback E2E tests
+        working-directory: wallpad_app
+        run: ./test/run_tests.sh
+
+      - name: Generate SHA-256 checksum
+        if: startsWith(github.ref, 'refs/tags/v')
+        working-directory: wallpad_app/build
+        run: |
+          sha256sum wallpad-home.apk > wallpad-home.apk.sha256
+          cat wallpad-home.apk.sha256
+
+      - name: Upload release artifacts
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: wallpad-release-assets
+          if-no-files-found: error
+          path: |
+            wallpad_app/build/wallpad-home.apk
+            wallpad_app/build/wallpad-home.apk.sha256
+
+  release:
+    needs: build-and-test
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: wallpad-release-assets
+          path: dist
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG_NAME" \
+            dist/wallpad-home.apk \
+            dist/wallpad-home.apk.sha256 \
+            --repo "$GITHUB_REPOSITORY" \
+            --generate-notes

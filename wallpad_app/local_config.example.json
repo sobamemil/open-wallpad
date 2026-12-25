@@ -1,0 +1,23 @@
+{
+  "haEnabled": false,
+  "haUrl": "",
+  "haToken": "",
+  "mqttEnabled": false,
+  "mqttHost": "",
+  "mqttPort": 1883,
+  "mqttUser": "",
+  "mqttPass": "",
+  "weatherCity": "seoul",
+  "weatherLat": 37.5665,
+  "weatherLon": 126.9780,
+  "dong": "",
+  "ho": "",
+  "aptServer": "",
+  "elevatorPort": 0,
+  "personEntity": "",
+  "aptCctvToken": "",
+  "lobbySoapUser": "",
+  "lobbySoapPass": "",
+  "githubRepo": "",
+  "autoUpdateEnabled": false
+}

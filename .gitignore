@@ -1,0 +1,11 @@
+.DS_Store
+.env
+.env.*
+*.jks
+*.keystore
+*.apk
+*.idsig
+*.bak*
+wallpad_app/local_config.json
+wallpad_app/assets/config.json
+wallpad_app/build/

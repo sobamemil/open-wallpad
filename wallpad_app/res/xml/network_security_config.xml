@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android API 25 has no CIDR wildcards for arbitrary user LAN subnets
+  (192.168.x.x / 10.x.x.x / 172.16-31.x.x). Cleartext HTTP is enabled here
+  strictly so local LAN Home Assistant / wallpad setup UI can connect, while
+  NetworkGuard enforces fail-closed LAN-only cleartext + HTTPS-only public
+  hosts in Java for all outbound clients.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
