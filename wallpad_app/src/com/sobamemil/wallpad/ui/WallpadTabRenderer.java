@@ -17,6 +17,7 @@ import java.util.Locale;
  * user DeviceCustomization, optional Home Assistant entities, and Open-Meteo fallback.
  */
 public final class WallpadTabRenderer {
+    private final ApplianceIcons applianceIcons = new ApplianceIcons();
     private static final String[] PAM_COMMANDS = {"open", "stop", "close"};
     private static final String[] COVER_COMMANDS = {"open_cover", "stop_cover", "close_cover"};
     private static final String[] LBLS = {"열기", "정지", "닫기"};
@@ -490,10 +491,10 @@ public final class WallpadTabRenderer {
                 drawBakedPanelBg(c, art, th, cl, btY, cr, btB, th.bgPanel, resolveApplianceCardAsset(ap),
                         ap.active ? NativeArtCache.VARIANT_RUNNING : NativeArtCache.VARIANT_DEFAULT, 3, 4);
                 th.drawComicTag(c, cl + 18, btY + 16, ap.name, th.bgOchre, th.ochreInk);
-                String appTxt = ap.name + " · " + WallpadStateModel.localizeHaState(ap.state);
+                String appTxt = ap.name + " · " + ap.displayState;
                 th.drawEllipsized(c, appTxt, cl + 18f, btY + 128f, innerW, th.setupText(15f, th.textPrimary, true, false, Paint.Align.LEFT), false);
                 if (ap.controllable) {
-                    String btnTxt = "vacuum".equals(ap.domain) ? (ap.active ? "복귀" : "청소 시작") : ("전원 " + (ap.active ? "ON" : "OFF"));
+                    String btnTxt = "vacuum".equals(ap.domain) ? (ap.active ? "복귀" : "청소 시작") : ("전원 " + (ap.active ? "끄기" : "켜기"));
                     th.drawComicButton(c, cl + 18, btB - 54, cr - 18, btB - 18, btnTxt,
                             ap.active ? th.bgSky : th.bgPanel, th.textPrimary, 13f, pressedIdx == hits.count, true);
                     hits.add(cl + 18, btB - 54, cr - 18, btB - 18, WallpadHitPool.KIND_HA_APPLIANCE_TOGGLE,
@@ -1149,14 +1150,28 @@ public final class WallpadTabRenderer {
         int gap = 16;
 
         if (!apps.isEmpty()) {
-            int maxApps = Math.min(6, apps.size());
+            st.changeAppliancePage(0, apps.size());
+            int pages = WallpadStateModel.appliancePageCount(apps.size());
+            if (pages > 1) {
+                if (st.appliancePage > 0) {
+                    th.drawComicButton(c, 1310, 94, 1420, 140, "‹ 이전", th.bgPanel, th.textPrimary, 15f, pressedIdx == hits.count, true);
+                    hits.add(1310, 94, 1420, 140, WallpadHitPool.KIND_NAMED_ACT, "apps-prev", null, 0, false, true, true);
+                }
+                c.drawText((st.appliancePage + 1) + " / " + pages, 1480, 123, th.setupText(18f, th.textPrimary, true, true, Paint.Align.CENTER));
+                if (st.appliancePage + 1 < pages) {
+                    th.drawComicButton(c, 1540, 94, 1650, 140, "다음 ›", th.bgPanel, th.textPrimary, 15f, pressedIdx == hits.count, true);
+                    hits.add(1540, 94, 1650, 140, WallpadHitPool.KIND_NAMED_ACT, "apps-next", null, 0, false, true, true);
+                }
+            }
+            int start = st.appliancePage * WallpadStateModel.APPLIANCES_PER_PAGE;
+            int maxApps = Math.min(WallpadStateModel.APPLIANCES_PER_PAGE, apps.size() - start);
             int rows = maxApps <= 3 ? 1 : 2;
             int row1Cols = maxApps <= 3 ? maxApps : (maxApps == 4 ? 2 : 3);
             int row2Cols = maxApps - row1Cols;
             int rowH = (totalH - gap * (rows - 1)) / rows;
 
             for (int i = 0; i < maxApps; i++) {
-                WallpadStateModel.HaApplianceItem ap = apps.get(i);
+                WallpadStateModel.HaApplianceItem ap = apps.get(start + i);
                 int row = i < row1Cols ? 0 : 1;
                 int col = row == 0 ? i : (i - row1Cols);
                 int colsInRow = row == 0 ? row1Cols : Math.max(1, row2Cols);
@@ -1170,13 +1185,19 @@ public final class WallpadTabRenderer {
                 String cardAsset = resolveApplianceCardAsset(ap);
                 drawBakedPanelBg(c, art, th, al, at, ar, ab, ap.active ? th.bgSky : th.bgPanel, cardAsset,
                         ap.active ? NativeArtCache.VARIANT_RUNNING : NativeArtCache.VARIANT_DEFAULT, 3, 4);
-                th.drawComicTag(c, al + 22, at + 20, ap.name, ap.active ? th.bgOchre : th.bgPanelAlt, th.textPrimary);
-                String statusBadge = WallpadStateModel.localizeHaState(ap.state);
-                th.drawComicBadgeRight(c, ar - 22, at + 20, statusBadge,
+                String category = applianceCategory(ap);
+                if (cardAsset == null) {
+                    applianceIcons.draw(c, category, al + aw * 0.72f, at + ah * 0.46f,
+                            Math.min(aw * 0.42f, ah * 0.53f), th, icons, ap.active);
+                }
+                String name = ap.name.length() > 24 ? ap.name.substring(0, 23) + "…" : ap.name;
+                th.drawComicTag(c, al + 22, at + 20, name, ap.active ? th.bgOchre : th.bgPanelAlt, th.textPrimary);
+                String statusBadge = ap.displayState;
+                th.drawComicBadgeRight(c, ar - 22, at + 20, category,
                         ap.active ? th.bgOchre : th.badgeBg, ap.active ? th.ochreInk : th.textSecondary, false);
 
                 float stateY = Math.round(at + ah * 0.48f);
-                c.drawText(statusBadge, al + 24f, stateY, th.setupText(ah >= 420 ? 40f : 32f, th.textPrimary, true, true, Paint.Align.LEFT));
+                th.drawEllipsized(c, statusBadge, al + 24f, stateY, aw * 0.46f, th.setupText(ah >= 420 ? 40f : 32f, th.textPrimary, true, true, Paint.Align.LEFT), false);
                 if (ap.batteryLevel >= 0) {
                     int barY = Math.round(at + ah * 0.58f);
                     th.drawTrackBar(c, al + 24, barY, ar - 24, barY + 12, ap.batteryLevel, WallpadTheme.TRACK_EMERALD);
@@ -1187,7 +1208,7 @@ public final class WallpadTabRenderer {
                     String btnTxt = "vacuum".equals(ap.domain) ? (ap.active ? "충전 복귀" : "청소 시작") : ("전원 " + (ap.active ? "끄기" : "켜기"));
                     th.drawComicButton(c, al + 22, ab - 64, ar - 22, ab - 20, btnTxt,
                             ap.active ? th.bgOchre : th.bgPanel, ap.active ? th.ochreInk : th.textPrimary, 15f, pressedIdx == hits.count, false);
-                    hits.add(al + 22, ab - 64, ar - 22, ab - 20, WallpadHitPool.KIND_HA_APPLIANCE_TOGGLE, ap.entityId, ap.domain, i, false, true, false);
+                    hits.add(al + 22, ab - 64, ar - 22, ab - 20, WallpadHitPool.KIND_HA_APPLIANCE_TOGGLE, ap.entityId, ap.domain, start + i, false, true, false);
                 }
             }
             if (hasEds) {
@@ -1216,35 +1237,59 @@ public final class WallpadTabRenderer {
         }
     }
 
+    public static String applianceCategory(WallpadStateModel.HaApplianceItem ap) {
+        if (ap == null) return "가전";
+        String domain = ap.domain == null ? "" : ap.domain;
+        String key = (ap.name + " " + ap.entityId).toLowerCase(Locale.US);
+        if ("vacuum".equals(domain)) return "로봇청소기";
+        if (key.contains("식기") || key.contains("식세기") || key.contains("dishwasher") || key.contains("dish_washer")) return "식기세척기";
+        if (key.contains("음식물") || key.contains("음쓰") || key.contains("disposer") || key.contains("food_waste")) return "음식물처리기";
+        if (key.contains("냉장") || key.contains("냉동") || key.contains("김치") || key.contains("fridge") || key.contains("refrigerator") || key.contains("freezer")) return "냉장·냉동";
+        if (key.contains("건조기") || key.contains("dryer")) return "건조기";
+        if (key.contains("세탁기") || key.contains("washer") || key.contains("washing_machine") || key.contains("laundry_machine")) return "세탁기";
+        if (key.contains("vacuum") || key.contains("roborock") || key.contains("dreame") || key.contains("청소기") || key.contains("로청")) return "청소기";
+        if (key.contains("침대") || key.contains("매트") || key.contains("bed_mat") || key.contains("electric_mat") || key.contains("장판")) return "침대·매트";
+        if (key.contains("커튼") || key.contains("블라인드") || key.contains("curtain") || key.contains("blind")) return "커튼·블라인드";
+        if (key.contains("책상") || key.contains("desk")) return "책상";
+        if (key.contains("소파") || key.contains("리클라이너") || key.contains("sofa") || key.contains("recliner")) return "소파";
+        if (key.contains("제습") || key.contains("dehumidifier")) return "제습기";
+        if (key.contains("가습") || "humidifier".equals(domain)) return "가습기";
+        if (key.contains("청정") || key.contains("air_purifier") || key.contains("air_cleaner")) return "공기청정기";
+        if (key.contains("환기") || key.contains("ventilation")) return "환기";
+        if ("water_heater".equals(domain) || key.contains("온수기")) return "온수기";
+        if (key.contains("히터") || key.contains("heater")) return "난방";
+        if (key.contains("오븐") || key.contains("oven")) return "오븐";
+        if (key.contains("전자레인지") || key.contains("microwave")) return "전자레인지";
+        if (key.contains("커피") || key.contains("coffee")) return "커피머신";
+        if (key.contains("밥솥") || key.contains("rice_cooker")) return "밥솥";
+        switch (domain) {
+            case "cover": return "전동 개폐";
+            case "light": return "조명";
+            case "fan": return "팬";
+            case "media_player": return "미디어";
+            case "climate": return "냉난방";
+            case "lawn_mower": return "잔디깎이";
+            case "valve": return "밸브";
+            case "binary_sensor": case "sensor": return "센서";
+            case "switch": return "스위치";
+            default: return "가전";
+        }
+    }
+
     public static String resolveApplianceCardAsset(WallpadStateModel.HaApplianceItem ap) {
-        if (ap == null) return "card_power_house.webp";
-        String dom = ap.domain != null ? ap.domain.toLowerCase(Locale.US) : "";
-        String eid = ap.entityId != null ? ap.entityId.toLowerCase(Locale.US) : "";
-        String name = ap.name != null ? ap.name.toLowerCase(Locale.US) : "";
-        String combined = eid + " " + name;
-        if ("vacuum".equals(dom) || combined.contains("vacuum") || combined.contains("roborock")
-                || combined.contains("dreame") || combined.contains("청소") || combined.contains("로청")) {
-            return "card_vacuum.webp";
+        switch (applianceCategory(ap)) {
+            case "로봇청소기": case "청소기": return "card_vacuum.webp";
+            case "음식물처리기": return "card_disposer.webp";
+            case "건조기": return "card_dryer.webp";
+            case "세탁기": return "card_washer.webp";
+            case "냉장·냉동": return "card_fridge.webp";
+            case "침대·매트": return "card_bed_mat.webp";
+            case "커튼·블라인드": return "card_curtain.webp";
+            case "난방": case "온수기": return "card_heating.webp";
+            case "환기": case "팬": case "공기청정기": return "card_ventilation.webp";
+            case "제습기": case "가습기": return "card_indoor_air.webp";
+            default: return null;
         }
-        if (combined.contains("음식물") || combined.contains("처리기") || combined.contains("disposer") || combined.contains("food_waste")) {
-            return "card_disposer.webp";
-        }
-        if (combined.contains("건조") || combined.contains("dryer")) {
-            return "card_dryer.webp";
-        }
-        if (combined.contains("세탁") || combined.contains("washer") || combined.contains("washing") || combined.contains("laundry_machine")) {
-            return "card_washer.webp";
-        }
-        if (combined.contains("냉장") || combined.contains("김치") || combined.contains("fridge") || combined.contains("refrigerator")) {
-            return "card_fridge.webp";
-        }
-        if (combined.contains("매트") || combined.contains("침대") || combined.contains("bed_mat") || combined.contains("electric_mat")) {
-            return "card_bed_mat.webp";
-        }
-        if (combined.contains("청정") || combined.contains("환기") || combined.contains("purifier") || combined.contains("air_cleaner")) {
-            return "card_ventilation.webp";
-        }
-        return "card_power_house.webp";
     }
 
     private void drawEdsSummaryBar(Canvas c, WallpadTheme th, JSONObject eds, int l, int t, int r, int b) {

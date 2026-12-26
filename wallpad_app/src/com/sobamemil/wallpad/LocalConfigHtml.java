@@ -238,7 +238,7 @@ final class LocalConfigHtml {
                 + "    ['haLights','조명 (light)',['light']],\n"
                 + "    ['haCovers','커튼·블라인드 (cover)',['cover']],\n"
                 + "    ['haClimates','냉난방·매트 (climate)',['climate']],\n"
-                + "    ['haAppliances','가전·스위치·청소기',['switch','vacuum','fan','sensor']],\n"
+                + "    ['haAppliances','가전·가구·상태 센서',['switch','vacuum','fan','humidifier','light','cover','climate','media_player','water_heater','lawn_mower','valve','binary_sensor','sensor']],\n"
                 + "    ['haDoorSensors','문열림·보안 센서',['binary_sensor']]\n"
                 + "  ];\n"
                 + "  function toast(msg, isErr) {\n"

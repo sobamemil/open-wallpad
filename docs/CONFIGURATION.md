@@ -45,7 +45,7 @@ Open Wallpad의 모든 상세 설정은 **홈 Wi-Fi 내부망 전용 스마트�
 ### HA 기기 선택
 1. HA 연동이 켜진 상태에서 **HA 기기 불러오기**를 누릅니다.
 2. 날씨 엔티티(비워 두면 Open-Meteo 사용), 집 전체 전력 센서, 재실(`person`) 엔티티를 선택할 수 있습니다.
-3. 조명(`light`), 커튼(`cover`), 냉난방(`climate`), 가전(`switch`·`vacuum`·`fan`·`sensor`), 문열림 센서(`binary_sensor`) 중 월패드에 띄울 항목만 체크해 저장합니다.
+3. 조명(`light`), 커튼(`cover`), 냉난방(`climate`), 가전·가구·상태 센서, 문열림 센서(`binary_sensor`) 중 월패드에 띄울 항목만 체크해 저장합니다.
 
 ### 앱 업데이트
 - 기본 업데이트 저장소는 `sobamemil/open-wallpad`로 설정되어 있습니다. 포크(fork) 버전을 운영할 경우 `owner/repo` 형식으로 변경할 수 있습니다.
@@ -75,3 +75,11 @@ MQTT 연동을 켜면 실제 감지된 기기에 한해 `homeassistant/<domain>/
 | 실내 공기질 | `wallpad/pam/air/{temp,humidity,co2,pm25,pm10}` | 온도·습도·CO2·미세먼지 |
 
 > **원격 문열기 보안 토글**: MQTT를 통한 공동현관·현관·도어락 잠금 해제 명령은 기본적으로 차단됩니다. 필요한 경우에만 월패드 본체 터치스크린의 **설정 → 원격 문열기: ON**을 직접 확인 후 켜야 하며, 웹 API로는 이 옵션을 변경할 수 없습니다.
+
+### 가전·가구·상태 센서
+
+가전 탭은 한 페이지에 최대 6개를 표시합니다. 7개부터 상단의 이전·다음 버튼으로 이동합니다.
+
+- 전원 제어는 `switch`, `light`, `fan`, `humidifier`에서 지원합니다. `vacuum`은 청소 시작과 충전 복귀를 지원합니다.
+- `cover`, `climate`, `media_player`, `water_heater`, `lawn_mower`, `valve`, `sensor`, `binary_sensor`는 가전 탭에서 상태만 표시합니다.
+- 생활 알림의 야간무음은 기본으로 켜져 있습니다. 월패드 현지 시각 22시부터 다음 날 08시 전까지 일반 알림은 화면에만 표시합니다.

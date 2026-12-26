@@ -212,7 +212,7 @@ public final class WallpadModalRenderer {
             th.drawComicButton(c, b2l + 16, b3t + 44, b2l + 170, b3t + 78, "음성 " + (voiceOn ? "ON" : "OFF"),
                     voiceOn ? th.bgSage : th.bgPanel, th.textPrimary, 13f, pressedIdx == hits.count, true);
             hits.add(b2l + 16, b3t + 44, b2l + 170, b3t + 78, WallpadHitPool.KIND_VOICE_TOGGLE, null, null, 0, false, true, true);
-            th.drawComicButton(c, b2l + 178, b3t + 44, b2l + 332, b3t + 78, "야간무음 " + (quietNight ? "ON" : "OFF"),
+            th.drawComicButton(c, b2l + 178, b3t + 44, b2l + 332, b3t + 78, "야간무음 22시–08시 " + (quietNight ? "ON" : "OFF"),
                     quietNight ? th.bgOchre : th.bgPanel, quietNight ? th.ochreInk : th.textPrimary, 13f, pressedIdx == hits.count, true);
             hits.add(b2l + 178, b3t + 44, b2l + 332, b3t + 78, WallpadHitPool.KIND_QUIET_TOGGLE, null, null, 0, false, true, true);
             th.drawComicButton(c, b2l + 340, b3t + 44, b2r - 16, b3t + 78, "음성 테스트",

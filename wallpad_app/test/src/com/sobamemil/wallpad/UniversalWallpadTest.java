@@ -1,5 +1,7 @@
 package com.sobamemil.wallpad;
 
+import com.sobamemil.wallpad.ui.WallpadStateModel;
+import com.sobamemil.wallpad.ui.WallpadTabRenderer;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -190,6 +192,21 @@ public class UniversalWallpadTest {
         com.sobamemil.wallpad.ui.WallpadStateModel.HaApplianceItem disp = new com.sobamemil.wallpad.ui.WallpadStateModel.HaApplianceItem();
         disp.domain = "switch"; disp.entityId = "switch.food_waste_disposer"; disp.name = "음식물처리기";
         check("card_disposer.webp".equals(com.sobamemil.wallpad.ui.WallpadTabRenderer.resolveApplianceCardAsset(disp)), "Disposer art match");
+        wash.name = "식기세척기";
+        wash.entityId = "switch.dishwasher";
+        check("식기세척기".equals(WallpadTabRenderer.applianceCategory(wash)), "Dishwasher category");
+        check(WallpadTabRenderer.resolveApplianceCardAsset(wash) == null, "No laundry art for dishwasher");
+        wash.name = "세탁실 제습기";
+        wash.entityId = "humidifier.dehumidifier";
+        wash.domain = "humidifier";
+        check("제습기".equals(WallpadTabRenderer.applianceCategory(wash)), "Laundry room dehumidifier");
+        check(WallpadStateModel.appliancePageCount(0) == 0 && WallpadStateModel.appliancePageCount(6) == 1
+                && WallpadStateModel.appliancePageCount(7) == 2 && WallpadStateModel.appliancePageCount(13) == 3, "Page boundaries");
+        check(WallpadStateModel.canControlAppliance("humidifier", "off"), "Humidifier toggle");
+        check(!WallpadStateModel.canControlAppliance("vacuum", "unavailable"), "Offline vacuum");
+        check(!WallpadStateModel.canControlAppliance("valve", "open"), "Valve is read only");
+        check("12.3 W".equals(WallpadStateModel.applianceState("sensor", "12.3", "W")), "Power units");
+        check("연결 대기".equals(WallpadStateModel.applianceState("sensor", "unknown", "W")), "No units on unknown");
     }
 
     private static PamManager.DeviceState makeDev(String uuid, String devType, int num, String nick) {

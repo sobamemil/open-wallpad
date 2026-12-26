@@ -1348,6 +1348,7 @@ public final class WallpadCanvasView extends FrameLayout {
                 int idx = h.intArg;
                 if (idx < 0 || idx >= st.regAppliances.size()) break;
                 WallpadStateModel.HaApplianceItem ap = st.regAppliances.get(idx);
+                if (!ap.controllable || !ap.entityId.equals(h.arg1)) break;
                 if ("vacuum".equals(ap.domain)) {
                     String svc = ap.active ? "return_to_base" : "start";
                     callHa("vacuum", svc, "{\"entity_id\":\"" + ap.entityId + "\"}", null, null);
@@ -1581,6 +1582,11 @@ public final class WallpadCanvasView extends FrameLayout {
             if (delegate != null) delegate.refreshForecasts();
             st.activeModal = WallpadStateModel.MODAL_WEATHER;
             syncThemeAndScene();
+            refreshVisibleSurfaces(currentMinuteKey());
+            return;
+        }
+        if ("apps-prev".equals(act) || "apps-next".equals(act)) {
+            st.changeAppliancePage("apps-prev".equals(act) ? -1 : 1, st.regAppliances.size());
             refreshVisibleSurfaces(currentMinuteKey());
             return;
         }

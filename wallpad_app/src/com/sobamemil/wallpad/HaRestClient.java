@@ -41,6 +41,7 @@ public class HaRestClient {
     private static final String WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
     private static final Set<String> CATALOG_DOMAINS = new HashSet<>(Arrays.asList(
             "light", "cover", "climate", "fan", "vacuum", "switch",
+            "humidifier", "media_player", "water_heater", "lawn_mower", "valve",
             "sensor", "binary_sensor", "weather", "person"
     ));
 

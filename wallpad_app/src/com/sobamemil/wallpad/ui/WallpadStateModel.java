@@ -104,6 +104,7 @@ public final class WallpadStateModel {
         public boolean active;
         public boolean controllable;
         public String deviceClass;
+        public String displayState;
         public int batteryLevel;
     }
 
@@ -228,6 +229,17 @@ public final class WallpadStateModel {
     public final List<AirconItem> regAircons = new ArrayList<>();
     public final List<HaClimateItem> regHaClimates = new ArrayList<>();
     public final List<OutletItem> regOutlets = new ArrayList<>();
+    public static final int APPLIANCES_PER_PAGE = 6;
+    public int appliancePage;
+
+    public static int appliancePageCount(int size) {
+        return size <= 0 ? 0 : 1 + (size - 1) / APPLIANCES_PER_PAGE;
+    }
+
+    public void changeAppliancePage(int delta, int size) {
+        appliancePage = Math.max(0, Math.min(appliancePage + delta, appliancePageCount(size) - 1));
+    }
+
     public final List<HaApplianceItem> regAppliances = new ArrayList<>();
 
     private final Map<String, Long> debounceMap = new HashMap<>();
@@ -1325,6 +1337,35 @@ public final class WallpadStateModel {
         return list;
     }
 
+    public static boolean canControlAppliance(String domain, String state) {
+        if ("unavailable".equals(state) || "unknown".equals(state) || state == null || state.isEmpty()) return false;
+        if ("vacuum".equals(domain)) return true;
+        return ("on".equals(state) || "off".equals(state)) && ("switch".equals(domain)
+                || "fan".equals(domain) || "humidifier".equals(domain) || "light".equals(domain));
+    }
+
+    public static String applianceState(String domain, String state, String unit) {
+        String label = localizeHaState(state);
+        if ("sensor".equals(domain) && !unit.isEmpty() && state.matches("-?[0-9]+([.][0-9]+)?")) {
+            return state + " " + unit;
+        }
+        if ("climate".equals(domain) || "water_heater".equals(domain)) {
+            if ("heat".equals(state)) return "난방";
+            if ("cool".equals(state)) return "냉방";
+            if ("dry".equals(state)) return "제습";
+            if ("auto".equals(state)) return "자동";
+            if ("fan_only".equals(state)) return "송풍";
+            if ("eco".equals(state)) return "절약";
+        }
+        if ("finished".equals(state) || "complete".equals(state) || "completed".equals(state)) return "완료";
+        if ("washing".equals(state)) return "세탁 중";
+        if ("rinsing".equals(state)) return "헹굼 중";
+        if ("spinning".equals(state)) return "탈수 중";
+        if ("mowing".equals(state)) return "잔디 깎는 중";
+        if ("error".equals(state)) return "오류";
+        return label;
+    }
+
     public List<HaApplianceItem> buildHaAppliances() {
         if (cachedAppliances != null) return cachedAppliances;
         List<HaApplianceItem> list = new ArrayList<>();
@@ -1343,8 +1384,8 @@ public final class WallpadStateModel {
                 it.name = o.optString("name", "").isEmpty() ? fname : o.optString("name", fname);
                 it.state = haState(eid, "unavailable");
                 it.active = getOverrideBool("ha_app_" + eid, isEntityActive(it.state));
-                it.controllable = "switch".equals(it.domain) || "fan".equals(it.domain)
-                        || "vacuum".equals(it.domain) || "light".equals(it.domain);
+                it.controllable = canControlAppliance(it.domain, it.state);
+                it.displayState = applianceState(it.domain, it.state, haAttrStr(eid, "unit_of_measurement", ""));
                 it.deviceClass = haAttrStr(eid, "device_class", "");
                 it.batteryLevel = (int) Math.round(haAttrDouble(eid, "battery_level", -1.0));
                 list.add(it);
@@ -1671,6 +1712,7 @@ public final class WallpadStateModel {
         h = mix(h, getMainSwitchOn() ? 1L : 0L);
         h = mix(h, pendingOverrides.hashCode());
         if ("entry".equals(tab)) h = mix(h, visitorPage);
+        if ("energy".equals(tab)) h = mix(h, appliancePage);
         return h;
     }
 }
