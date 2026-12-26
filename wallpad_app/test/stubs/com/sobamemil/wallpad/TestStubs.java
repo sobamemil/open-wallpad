@@ -98,6 +98,8 @@ class Config {
     boolean isStandaloneMode() { return !isHaConfigured(); }
     String getConfigMode() { return isHaConfigured() ? "ha" : "standalone"; }
     boolean isHaConfigured() { return !haUrl.isEmpty() && !haToken.isEmpty(); }
+    boolean isMqttConfigured() { return false; }
+    boolean isElevatorConfigured() { return !dong.isEmpty() && !ho.isEmpty(); }
     DeviceCustomization getCustomization() { return customization; }
     void setCustomization(DeviceCustomization dc) { customization = dc != null ? dc : new DeviceCustomization(); }
     JSONObject toSafeJson() { return new JSONObject(); }

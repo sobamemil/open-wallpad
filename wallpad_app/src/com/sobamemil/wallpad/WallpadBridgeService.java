@@ -687,10 +687,13 @@ public class WallpadBridgeService extends Service {
             JSONObject conn = new JSONObject();
             conn.put("pam", wallpadDriver != null && wallpadDriver.isConnected());
             conn.put("mqtt", mqttBridgeClient.isConnected());
+            conn.put("mqttConfigured", config.isMqttConfigured());
             conn.put("ha", haRestClient.isOnline());
+            conn.put("haConfigured", config.isHaConfigured());
             conn.put("standalone", config.isStandaloneMode());
             conn.put("weatherOnline", openMeteoWeatherClient != null && openMeteoWeatherClient.isOnline());
             conn.put("elevator", elevatorClient.getStatus().online);
+            conn.put("elevatorConfigured", config.isElevatorConfigured());
             conn.put("eds", edsCctvClient.eds.available);
             conn.put("intercom", sipIntercomBridge != null && sipIntercomBridge.isBridgeConnected());
             conn.put("dong", config.dong);

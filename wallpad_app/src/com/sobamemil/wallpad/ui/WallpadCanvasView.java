@@ -1591,12 +1591,9 @@ public final class WallpadCanvasView extends FrameLayout {
             return;
         }
         if ("test-voice".equals(act)) {
-            if (st.isStandaloneMode()) {
-                st.showToast("음성 안내는 Home Assistant 연동 모드에서 사용할 수 있습니다.", true);
-            } else {
-                if (delegate != null) delegate.testVoiceAlert();
-                st.showToast("음성 안내 테스트를 재생합니다.", false);
-            }
+            if (!st.hasVoiceAlerts()) return;
+            if (delegate != null) delegate.testVoiceAlert();
+            st.showToast("음성 안내 테스트를 재생합니다.", false);
             refreshVisibleSurfaces(currentMinuteKey());
             return;
         }

@@ -401,6 +401,140 @@ public final class WallpadStateModel {
         return ha != null && ha.optBoolean("online", false);
     }
 
+    public boolean hasVoiceAlerts() {
+        return !isStandaloneMode();
+    }
+
+    public boolean hasMqttConfigured() {
+        JSONObject c = connObj();
+        if (c != null && (c.optBoolean("mqttConfigured", false) || c.optBoolean("mqtt", false))) return true;
+        JSONObject ac = appConfigObj();
+        return ac != null && ac.optBoolean("mqttConfigured", false);
+    }
+
+    public boolean hasElevator() {
+        JSONObject c = connObj();
+        return c != null && (c.optBoolean("elevatorConfigured", false) || c.optBoolean("elevator", false));
+    }
+
+    public boolean hasGasValve() {
+        JSONObject g = optObj(pamObj(), "gas");
+        return (g != null && !g.optString("rootUuid", "").isEmpty()) || isCapTrue("hasGas");
+    }
+
+    public boolean hasFan() {
+        JSONObject f = optObj(pamObj(), "fan");
+        return (f != null && !f.optString("rootUuid", "").isEmpty()) || isCapTrue("hasFan");
+    }
+
+    public boolean hasAirCleaner() {
+        JSONObject cl = optObj(pamObj(), "airCleaner");
+        return (cl != null && !cl.optString("rootUuid", "").isEmpty()) || isCapTrue("hasAirCleaner");
+    }
+
+    public boolean hasAirQuality() {
+        JSONObject a = optObj(pamObj(), "airQuality");
+        return (a != null && (a.has("temp") || a.has("humidity") || a.has("co2") || a.has("pm25")))
+                || isCapTrue("hasAirQuality");
+    }
+
+    public boolean hasAwayMode() {
+        JSONObject aw = optObj(pamObj(), "awayMode");
+        return (aw != null && !aw.optString("rootUuid", "").isEmpty()) || isCapTrue("hasAwayMode");
+    }
+
+    public boolean hasPreventMode() {
+        JSONObject pv = optObj(pamObj(), "preventMode");
+        return (pv != null && !pv.optString("rootUuid", "").isEmpty()) || isCapTrue("hasPreventMode");
+    }
+
+    public boolean hasPowerSensor() {
+        String eid = customEntityKey("powerSensorEntity");
+        return (isHaOnline() && !eid.isEmpty()) || !buildOutlets().isEmpty();
+    }
+
+    public boolean hasSecuritySensors() {
+        JSONArray z = optArr(pamObj(), "securityZones");
+        if (z != null) {
+            for (int i = 0; i < z.length(); i++) {
+                JSONObject item = z.optJSONObject(i);
+                if (item != null && !item.optBoolean("hidden", false)) return true;
+            }
+        }
+        return !buildHaDoorSensors().isEmpty();
+    }
+
+    public boolean hasAnyClimate() {
+        return !buildHeaters().isEmpty() || !buildAircons().isEmpty() || !buildHaClimates().isEmpty();
+    }
+
+    /**
+     * Pure FCIS card planner for Home bottom-left (x=12..802, y=762..1068).
+     * Includes only hardware/features actually present and enabled; reflows to supported
+     * climate summary or live weather forecast when no elevator/gas/entry hardware exists.
+     */
+    public static List<String> planHomeBottomLeftCards(boolean showEvPref, boolean hasElevator,
+                                                       boolean showGasPref, boolean hasGas,
+                                                       boolean showEntryPref, boolean hasNativeEntry,
+                                                       boolean hasAnyClimate) {
+        List<String> out = new ArrayList<String>(2);
+        if (showEvPref && hasElevator) out.add("elevator");
+        if ((showGasPref && hasGas) || (showEntryPref && hasNativeEntry)) out.add("safety_entry");
+        if (out.isEmpty()) {
+            out.add(hasAnyClimate ? "climate_summary" : "forecast");
+        }
+        return out;
+    }
+
+    public List<String> resolveHomeBottomLeftCards() {
+        JSONObject cc = customObj();
+        boolean showEvPref = cc == null || cc.optBoolean("showElevatorCard", true);
+        boolean showGasPref = cc == null || cc.optBoolean("showGasCard", true);
+        boolean showEntryPref = cc == null || cc.optBoolean("showEntrySection", true);
+        return planHomeBottomLeftCards(showEvPref, hasElevator(),
+                showGasPref, hasGasValve(),
+                showEntryPref, hasNativeVendorHome(),
+                hasAnyClimate());
+    }
+
+    /**
+     * Pure FCIS card planner for Home bottom-right (x=820..1908, y=822..1068).
+     * Never emits unconfigured placeholders; dynamically fills the row with supported cards.
+     */
+    public static List<String> planHomeBottomRightCards(boolean hasIndoorAirOrVent,
+                                                        boolean hasCovers,
+                                                        boolean hasAppliances,
+                                                        boolean hasPowerOrModes,
+                                                        boolean hasAnyClimate,
+                                                        boolean leftUsedClimate,
+                                                        boolean leftUsedForecast) {
+        List<String> out = new ArrayList<String>(3);
+        if (hasIndoorAirOrVent) out.add("indoor_air");
+        if (hasCovers) out.add("curtain");
+        else if (hasAppliances) out.add("appliance");
+        if (hasPowerOrModes) out.add("power_modes");
+        if (out.size() < 2 && hasAnyClimate && !leftUsedClimate) {
+            out.add("climate_summary");
+        }
+        if (out.isEmpty()) {
+            out.add("outdoor_air");
+            if (!leftUsedForecast) out.add("forecast");
+        }
+        return out;
+    }
+
+    public List<String> resolveHomeBottomRightCards(List<String> bottomLeftCards) {
+        boolean leftClimate = bottomLeftCards != null && bottomLeftCards.contains("climate_summary");
+        boolean leftForecast = bottomLeftCards != null && bottomLeftCards.contains("forecast");
+        boolean hasIndoor = hasAirQuality() || hasFan() || hasAirCleaner();
+        boolean hasCovers = !buildCovers().isEmpty();
+        boolean hasApps = !buildHaAppliances().isEmpty();
+        boolean hasPowerOrModes = hasPowerSensor() || hasAwayMode()
+                || !buildAllLightItems().isEmpty() || hasCovers;
+        return planHomeBottomRightCards(hasIndoor, hasCovers, hasApps, hasPowerOrModes,
+                hasAnyClimate(), leftClimate, leftForecast);
+    }
+
     public boolean isUpdateAvailable() {
         JSONObject u = updaterObj();
         return u != null && u.optBoolean("updateAvailable", false);
@@ -452,12 +586,10 @@ public final class WallpadStateModel {
                 || (optObj(pam, "fan") != null && optObj(pam, "fan").length() > 0);
         if (hasClimate) available.add("climate");
 
-        JSONObject conn = connObj();
-        boolean hasEv = conn != null && conn.optBoolean("elevator", false);
+        boolean hasEv = hasElevator();
         JSONArray visitors = optArr(entryObj(), "visitors");
         boolean hasEntry = getPrimaryDoorLock() != null || hasEv || (visitors != null && visitors.length() > 0)
-                || isCapTrue("hasSecurityZones") || isCapTrue("hasAwayMode") || isCapTrue("hasPreventMode")
-                || !buildHaDoorSensors().isEmpty();
+                || hasSecuritySensors() || hasAwayMode() || hasPreventMode();
         if (hasEntry) available.add("entry");
 
         JSONObject eds = optObj(optObj(snapshot, "edsCctv"), "eds");

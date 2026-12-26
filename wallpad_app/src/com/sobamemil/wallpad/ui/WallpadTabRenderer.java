@@ -239,9 +239,11 @@ public final class WallpadTabRenderer {
         JSONObject pam = st.pamObj();
         JSONObject air = st.optObj(pam, "airQuality");
         JSONObject gas = st.optObj(pam, "gas");
-        boolean hasGas = gas != null && !gas.optString("rootUuid", "").isEmpty();
+        boolean hasAir = st.hasAirQuality();
+        boolean hasGas = st.hasGasValve();
         boolean gasLocked = !hasGas || gas.optBoolean("locked", true);
-        boolean fanOn = st.getOverrideBool("fan_sw", st.optObj(pam, "fan") != null && st.optObj(pam, "fan").optBoolean("on", false));
+        boolean hasFan = st.hasFan();
+        boolean fanOn = hasFan && st.getOverrideBool("fan_sw", st.optObj(pam, "fan") != null && st.optObj(pam, "fan").optBoolean("on", false));
         JSONObject ev = st.elevObj();
         JSONArray visitors = st.optArr(st.entryObj(), "visitors");
         int visitCnt = visitors != null ? visitors.length() : 0;
@@ -251,9 +253,11 @@ public final class WallpadTabRenderer {
         th.drawBox(c, 31, 101, 31 + Math.round(cpP.measureText(cornerTxt)) + 26, 134, th.bgOchre, 2, 2);
         c.drawText(cornerTxt, 44f, th.centerBaseline(117.5f, cpP), cpP);
 
-        boolean secWarn = doors.anySecurity || doors.anyHaDoorOpen;
-        th.drawComicBadgeRight(c, 783, 101, secWarn ? (doors.firstOpenDoorName + " 감지") : "방범 이상없음",
-                secWarn ? th.bgCoral : th.badgeBg, secWarn ? th.accentCoral : th.accentEmerald, false);
+        if (st.hasSecuritySensors()) {
+            boolean secWarn = doors.anySecurity || doors.anyHaDoorOpen;
+            th.drawComicBadgeRight(c, 783, 101, secWarn ? (doors.firstOpenDoorName + " 감지") : "방범 이상없음",
+                    secWarn ? th.bgCoral : th.badgeBg, secWarn ? th.accentCoral : th.accentEmerald, false);
+        }
 
         cal.setTimeInMillis(System.currentTimeMillis());
         int hr = cal.get(Calendar.HOUR_OF_DAY), mn = cal.get(Calendar.MINUTE);
@@ -270,143 +274,295 @@ public final class WallpadTabRenderer {
         th.drawEllipsized(c, pillTxt, pL + 16f + wOff, th.centerBaseline((pT + pB) * 0.5f + wOff, wpP), (pR - pL) - 24f, wpP, false);
         hits.add(pL, pT, pR, pB, WallpadHitPool.KIND_NAMED_ACT, "open-weather", null, 0, true, true, false);
 
-        String airTemp = (air != null && air.has("temp")) ? WallpadStateModel.formatNum(air.optDouble("temp", 0)) : "--";
-        String co2Str = (air != null && air.has("co2")) ? String.valueOf(air.optInt("co2", 0)) : "--";
+        String captionLeft;
+        if (hasAir) {
+            String airTemp = (air != null && air.has("temp")) ? WallpadStateModel.formatNum(air.optDouble("temp", 0)) : "--";
+            int co2Val = air != null ? air.optInt("co2", 0) : 0;
+            captionLeft = co2Val > 0
+                    ? ("실내 " + airTemp + "° · CO₂ " + co2Val)
+                    : ("실내 " + airTemp + "° · 습도 " + (air != null ? air.optInt("humidity", 0) : 0) + "%");
+        } else {
+            JSONObject wa = st.optObj(st.resolveWeatherEntityObj(), "attributes");
+            String humStr = (wa != null && wa.has("humidity")) ? (Math.round(wa.optDouble("humidity", 0)) + "%") : "";
+            String pmStr = !w.pm25.isEmpty() ? ("PM2.5 " + w.pm25) : "";
+            captionLeft = w.label + (!humStr.isEmpty() ? (" · 습도 " + humStr) : "") + (!pmStr.isEmpty() ? (" · " + pmStr) : "");
+        }
         String capWarn = doors.anyHaDoorOpen ? (doors.firstOpenDoorName + " 열림")
-                : ((air != null && air.optInt("co2", 0) >= 1200) && !fanOn ? "환기 필요" : (!gasLocked ? "가스밸브 열림" : ""));
+                : ((hasAir && air != null && air.optInt("co2", 0) >= 1200) && hasFan && !fanOn ? "환기 필요"
+                : (hasGas && !gasLocked ? "가스밸브 열림" : ""));
         th.drawBox(c, 31, 682, 783, 729, th.heroCaptionBg, 2, 3);
-        c.drawText("실내 " + airTemp + "° · CO₂ " + co2Str, 47f, th.centerBaseline(705.5f, th.setupText(15f, th.textPrimary, false, true, Paint.Align.LEFT)), th.setupText(15f, th.textPrimary, false, true, Paint.Align.LEFT));
+        Paint capLeftP = th.setupText(15f, th.textPrimary, false, true, Paint.Align.LEFT);
+        th.drawEllipsized(c, captionLeft, 47f, th.centerBaseline(705.5f, capLeftP), capWarn.isEmpty() ? 720f : 560f, capLeftP, false);
         if (!capWarn.isEmpty()) c.drawText(capWarn, 767f, th.centerBaseline(705.5f, th.setupText(15f, th.accentCoral, false, false, Paint.Align.RIGHT)), th.setupText(15f, th.accentCoral, false, false, Paint.Align.RIGHT));
 
         int llY = 762, llB = 1068;
         JSONObject cc = st.customObj();
-        boolean showEv = cc == null || cc.optBoolean("showElevatorCard", true);
-        boolean showGas = cc == null || cc.optBoolean("showGasCard", true);
-        boolean showEntryCard = cc == null || cc.optBoolean("showEntrySection", true);
-        boolean showRightCard = showGas || showEntryCard;
-
-        if (showEv) {
-            int evR = showRightCard ? 399 : 802;
-            drawBakedPanelBg(c, art, th, 12, llY, evR, llB, th.bgPanel, "card_elevator.webp", NativeArtCache.VARIANT_DEFAULT, 3, 4);
-            th.drawComicTag(c, 32, llY + 18, "엘리베이터", th.bgSky, th.textPrimary);
-            String evDir = ev != null ? ev.optString("direction", "대기") : "대기";
-            th.drawComicBadgeRight(c, evR - 20, llY + 18, evDir, th.badgeBg, th.textPrimary, true);
-            c.drawText(ev != null ? ev.optString("floorLabel", "--") : "--", 32f, llY + 188f, th.setupText(62f, th.textPrimary, true, true, Paint.Align.LEFT));
-            c.drawText(ev != null ? ev.optString("stateLabel", "정지") : "정지", 32f, llY + 214f, th.setupText(13f, th.textSecondary, false, false, Paint.Align.LEFT));
-            int mid = (32 + evR - 20) / 2;
-            th.drawComicButton(c, 32, llB - 62, mid - 5, llB - 18, "내려가기 호출", th.bgOchre, th.ochreInk, 14f, pressedIdx == hits.count, false);
-            hits.add(32, llB - 62, mid - 5, llB - 18, WallpadHitPool.KIND_NAMED_ACT, "ev-down", null, 0, false, true, false);
-            th.drawComicButton(c, mid + 5, llB - 62, evR - 20, llB - 18, "올라가기 호출", th.bgPanel, th.textPrimary, 14f, pressedIdx == hits.count, false);
-            hits.add(mid + 5, llB - 62, evR - 20, llB - 18, WallpadHitPool.KIND_NAMED_ACT, "ev-up", null, 0, false, true, false);
-        }
-
-        if (showRightCard) {
-            int gL = showEv ? 415 : 12;
-            drawBakedPanelBg(c, art, th, gL, llY, 802, llB, th.bgPanel, "card_gas_door.webp", NativeArtCache.VARIANT_DEFAULT, 3, 4);
-            String gTag = (showEntryCard && showGas) ? "현관 · 가스 안전" : (showGas ? "가스 안전" : "현관 출입");
-            th.drawComicTag(c, gL + 20, llY + 18, gTag, th.bgCoral, th.textPrimary);
-            if (showEntryCard) th.drawComicBadgeRight(c, 782, llY + 18, "방문 " + visitCnt + "건", th.badgeBg, th.textPrimary, true);
-            if (showGas) {
-                String gasStatusTxt = !hasGas ? "가스밸브 미연결" : (gasLocked ? "가스밸브 잠김" : "가스밸브 열림");
-                c.drawText(gasStatusTxt, gL + 20f, llY + 158f, th.setupText(19f, th.textPrimary, true, false, Paint.Align.LEFT));
-                if (hasGas && !gasLocked) {
-                    th.drawComicButton(c, 712, llY + 132, 782, llY + 168, "잠금", th.bgCoral, th.accentCoral, 13f, pressedIdx == hits.count, true);
-                    hits.add(712, llY + 132, 782, llY + 168, WallpadHitPool.KIND_NAMED_ACT, "gas-close", null, 0, false, true, true);
-                } else if (hasGas) { icons.drawShield(c, 766f, llY + 152f, 26f, th); }
+        boolean showGas = (cc == null || cc.optBoolean("showGasCard", true)) && hasGas;
+        boolean showEntryCard = (cc == null || cc.optBoolean("showEntrySection", true)) && st.hasNativeVendorHome();
+        List<String> leftCards = st.resolveHomeBottomLeftCards();
+        int lcCount = leftCards.size();
+        int lGap = 16;
+        int lW = (790 - lGap * Math.max(0, lcCount - 1)) / Math.max(1, lcCount);
+        for (int i = 0; i < lcCount; i++) {
+            String cardType = leftCards.get(i);
+            int cl = 12 + i * (lW + lGap);
+            int cr = (i == lcCount - 1) ? 802 : (cl + lW);
+            if ("elevator".equals(cardType)) {
+                drawBakedPanelBg(c, art, th, cl, llY, cr, llB, th.bgPanel, "card_elevator.webp", NativeArtCache.VARIANT_DEFAULT, 3, 4);
+                th.drawComicTag(c, cl + 20, llY + 18, "엘리베이터", th.bgSky, th.textPrimary);
+                String evDir = ev != null ? ev.optString("direction", "대기") : "대기";
+                th.drawComicBadgeRight(c, cr - 20, llY + 18, evDir, th.badgeBg, th.textPrimary, true);
+                c.drawText(ev != null ? ev.optString("floorLabel", "--") : "--", cl + 20f, llY + 188f, th.setupText(62f, th.textPrimary, true, true, Paint.Align.LEFT));
+                c.drawText(ev != null ? ev.optString("stateLabel", "정지") : "정지", cl + 20f, llY + 214f, th.setupText(13f, th.textSecondary, false, false, Paint.Align.LEFT));
+                int mid = (cl + 20 + cr - 20) / 2;
+                th.drawComicButton(c, cl + 20, llB - 62, mid - 5, llB - 18, "내려가기 호출", th.bgOchre, th.ochreInk, 14f, pressedIdx == hits.count, false);
+                hits.add(cl + 20, llB - 62, mid - 5, llB - 18, WallpadHitPool.KIND_NAMED_ACT, "ev-down", null, 0, false, true, false);
+                th.drawComicButton(c, mid + 5, llB - 62, cr - 20, llB - 18, "올라가기 호출", th.bgPanel, th.textPrimary, 14f, pressedIdx == hits.count, false);
+                hits.add(mid + 5, llB - 62, cr - 20, llB - 18, WallpadHitPool.KIND_NAMED_ACT, "ev-up", null, 0, false, true, false);
+            } else if ("safety_entry".equals(cardType)) {
+                drawBakedPanelBg(c, art, th, cl, llY, cr, llB, th.bgPanel, "card_gas_door.webp", NativeArtCache.VARIANT_DEFAULT, 3, 4);
+                String gTag = (showEntryCard && showGas) ? "현관 · 가스 안전" : (showGas ? "가스 안전" : "현관 출입");
+                th.drawComicTag(c, cl + 20, llY + 18, gTag, showGas ? th.bgCoral : th.bgSky, th.textPrimary);
+                if (showEntryCard) th.drawComicBadgeRight(c, cr - 20, llY + 18, "방문 " + visitCnt + "건", th.badgeBg, th.textPrimary, true);
+                if (showGas) {
+                    c.drawText(gasLocked ? "가스밸브 잠김" : "가스밸브 열림", cl + 20f, llY + 158f, th.setupText(19f, th.textPrimary, true, false, Paint.Align.LEFT));
+                    if (!gasLocked) {
+                        th.drawComicButton(c, cr - 90, llY + 132, cr - 20, llY + 168, "잠금", th.bgCoral, th.accentCoral, 13f, pressedIdx == hits.count, true);
+                        hits.add(cr - 90, llY + 132, cr - 20, llY + 168, WallpadHitPool.KIND_NAMED_ACT, "gas-close", null, 0, false, true, true);
+                    } else { icons.drawShield(c, cr - 36f, llY + 152f, 26f, th); }
+                } else if (showEntryCard) {
+                    JSONObject entry = st.entryObj();
+                    String lastLog = entry != null ? entry.optString("lastEntryLog", "출입 대기 중") : "출입 대기 중";
+                    th.drawEllipsized(c, lastLog, cl + 20f, llY + 162f, (cr - cl) - 40f,
+                            th.setupText(16f, th.textPrimary, true, false, Paint.Align.LEFT), false);
+                }
+                if (showEntryCard) {
+                    th.drawComicButton(c, cl + 20, llB - 62, cr - 20, llB - 18, "우리집 현관 열기", th.bgPanel, th.textPrimary, 14f, pressedIdx == hits.count, false);
+                    hits.add(cl + 20, llB - 62, cr - 20, llB - 18, WallpadHitPool.KIND_NAMED_ACT, "open-front", null, 0, false, true, false);
+                }
+            } else if ("climate_summary".equals(cardType)) {
+                drawHomeClimateSummaryCard(c, th, art, st, hits, pressedIdx, cl, llY, cr, llB);
+            } else {
+                drawHomeForecastCard(c, th, icons, st, hits, pressedIdx, cl, llY, cr, llB);
             }
-            if (showEntryCard) {
-                th.drawComicButton(c, gL + 20, llB - 62, 782, llB - 18, "우리집 현관 열기", th.bgPanel, th.textPrimary, 14f, pressedIdx == hits.count, false);
-                hits.add(gL + 20, llB - 62, 782, llB - 18, WallpadHitPool.KIND_NAMED_ACT, "open-front", null, 0, false, true, false);
-            }
-        }
-        if (!showEv && !showRightCard) {
-            th.drawBox(c, 12, llY, 802, llB, th.bgPanelAlt, 3, 4);
-            c.drawText("웹 설정에서 엘리베이터·출입·가스 카드를 켜세요.", 407f, (llY + llB) * 0.5f,
-                    th.setupText(16f, th.textSecondary, false, false, Paint.Align.CENTER));
         }
 
-        drawHomeBottomTrio(c, th, art, st, hits, pressedIdx, pam, air, fanOn);
+        drawHomeBottomTrio(c, th, art, icons, st, hits, pressedIdx, pam, air, fanOn, leftCards);
     }
 
-    private void drawHomeBottomTrio(Canvas c, WallpadTheme th, NativeArtCache art, WallpadStateModel st,
-                                    WallpadHitPool hits, int pressedIdx, JSONObject pam, JSONObject air, boolean fanOn) {
-        int btY = 822, btB = 1068;
-        drawBakedPanelBg(c, art, th, 820, btY, 1187, btB, th.bgSage, "card_indoor_air.webp", NativeArtCache.VARIANT_SAGE, 3, 4);
-        th.drawComicTag(c, 838, btY + 16, "실내 환경 · 환기", th.bgPanel, th.textPrimary);
-        String airTemp = (air != null && air.has("temp")) ? WallpadStateModel.formatNum(air.optDouble("temp", 0)) : "--";
-        String airHum = (air != null && air.has("humidity")) ? String.valueOf(air.optInt("humidity", 0)) : "--";
-        String airCo2 = (air != null && air.has("co2")) ? String.valueOf(air.optInt("co2", 0)) : "--";
-        String airPm25 = (air != null && air.has("pm25")) ? String.valueOf(air.optInt("pm25", 0)) : "--";
-        c.drawText(airTemp + "° · " + airHum + "%", 838f, btY + 128f, th.setupText(34f, th.textPrimary, true, true, Paint.Align.LEFT));
-        c.drawText("CO₂ " + airCo2 + " · PM2.5 " + airPm25, 838f, btY + 150f, th.setupText(13f, th.textSecondary, false, true, Paint.Align.LEFT));
-        th.drawComicButton(c, 838, btB - 54, 1169, btB - 18, fanOn ? "환기 가동 중 · 끄기" : "전열교환기 환기 켜기",
-                fanOn ? th.bgSage : th.bgOchre, fanOn ? th.textPrimary : th.ochreInk, 13f, pressedIdx == hits.count, true);
-        hits.add(838, btB - 54, 1169, btB - 18, WallpadHitPool.KIND_NAMED_ACT, "toggle-fan", null, 0, false, true, true);
+    private void drawHomeForecastCard(Canvas c, WallpadTheme th, NativeIcons icons, WallpadStateModel st,
+                                      WallpadHitPool hits, int pressedIdx, int l, int t, int r, int b) {
+        th.drawBox(c, l, t, r, b, th.bgPanel, 3, 4);
+        th.drawComicTag(c, l + 20, t + 18, "시간별 날씨 예보", th.bgSky, th.textPrimary);
+        th.drawComicButton(c, r - 118, t + 16, r - 20, t + 50, "주간 예보 ›", th.bgOchre, th.ochreInk, 13f, pressedIdx == hits.count, true);
+        hits.add(r - 118, t + 16, r - 20, t + 50, WallpadHitPool.KIND_NAMED_ACT, "open-weather", null, 0, true, true, true);
+        JSONArray hourly = st.optArr(st.resolveForecastsObj(), "hourly");
+        int count = hourly != null ? Math.min(4, hourly.length()) : 0;
+        if (count == 0) {
+            Paint eP = th.setupText(15f, th.textSecondary, false, false, Paint.Align.CENTER);
+            c.drawText("실시간 날씨 예보를 불러오는 중입니다.", (l + r) * 0.5f, th.centerBaseline((t + b) * 0.5f + 16f, eP), eP);
+            return;
+        }
+        int gap = 10;
+        int cw = (r - l - 40 - gap * (count - 1)) / count;
+        int ct = t + 66, cb = b - 18;
+        for (int i = 0; i < count; i++) {
+            JSONObject item = hourly.optJSONObject(i);
+            if (item == null) continue;
+            int cl = l + 20 + i * (cw + gap);
+            th.drawBox(c, cl, ct, cl + cw, cb, th.bgPanelAlt, 2, 0);
+            String dt = item.optString("datetime", "");
+            String hLbl = "+" + (i * 3) + "h";
+            if (dt.length() >= 16 && dt.charAt(10) == 'T') hLbl = dt.substring(11, 13) + "시";
+            String cond = item.optString("condition", "");
+            String temp = item.has("temperature") ? WallpadStateModel.formatNum(item.optDouble("temperature", 0)) : "--";
+            float cx = cl + cw * 0.5f;
+            c.drawText(hLbl, cx, ct + 30f, th.setupText(14f, th.textPrimary, true, true, Paint.Align.CENTER));
+            icons.drawWeatherCond(c, WallpadStateModel.conditionIconKey(cond), cx, (ct + cb) * 0.5f - 8f, 34f, th);
+            c.drawText(temp + "°", cx, cb - 46f, th.setupText(22f, th.textPrimary, true, true, Paint.Align.CENTER));
+            c.drawText(WallpadStateModel.conditionKo(cond), cx, cb - 18f, th.setupText(13f, th.textSecondary, false, false, Paint.Align.CENTER));
+        }
+    }
 
-        // Trio 2: Dynamic Curtain or HA Appliance summary
-        drawBakedPanelBg(c, art, th, 1201, btY, 1554, btB, th.bgPanel, "card_curtain.webp", NativeArtCache.VARIANT_DEFAULT, 3, 4);
+    private void drawHomeClimateSummaryCard(Canvas c, WallpadTheme th, NativeArtCache art, WallpadStateModel st,
+                                            WallpadHitPool hits, int pressedIdx, int l, int t, int r, int b) {
+        drawBakedPanelBg(c, art, th, l, t, r, b, th.bgPanel, "card_heating.webp", NativeArtCache.VARIANT_DEFAULT, 3, 4);
+        List<WallpadStateModel.HeaterItem> heaters = st.buildHeaters();
+        List<WallpadStateModel.AirconItem> aircons = st.buildAircons();
+        List<WallpadStateModel.HaClimateItem> haCli = st.buildHaClimates();
+        int active = 0;
+        for (int i = 0; i < heaters.size(); i++) if (heaters.get(i).heating) active++;
+        for (int i = 0; i < aircons.size(); i++) if (aircons.get(i).on) active++;
+        for (int i = 0; i < haCli.size(); i++) if (haCli.get(i).on) active++;
+        int total = heaters.size() + aircons.size() + haCli.size();
+        th.drawComicTag(c, l + 18, t + 16, "냉난방 현황", active > 0 ? th.bgCoral : th.bgSky, th.textPrimary);
+        th.drawComicBadgeRight(c, r - 18, t + 16, active + " / " + total + " 가동", th.badgeBg, th.textPrimary, true);
+        String mainTxt = active > 0 ? (active + "개 구역 가동 중") : "전체 대기 중";
+        String subTxt = "";
+        if (!heaters.isEmpty()) {
+            WallpadStateModel.HeaterItem h = heaters.get(0);
+            mainTxt = h.name + " " + WallpadStateModel.formatNum(h.currentTemp) + "°";
+            subTxt = "설정 " + h.targetTemp + "° · " + (h.heating ? "난방 중" : "꺼짐");
+        } else if (!aircons.isEmpty()) {
+            WallpadStateModel.AirconItem a = aircons.get(0);
+            mainTxt = a.name + " " + WallpadStateModel.formatNum(a.currentTemp) + "°";
+            subTxt = "설정 " + a.targetTemp + "° · " + (a.on ? "가동 중" : "꺼짐");
+        } else if (!haCli.isEmpty()) {
+            WallpadStateModel.HaClimateItem hc = haCli.get(0);
+            mainTxt = hc.name + " " + hc.targetTemp + "°";
+            subTxt = hc.on ? "가동 중" : "대기 중";
+        }
+        th.drawEllipsized(c, mainTxt, l + 18f, t + 128f, (r - l) - 36f, th.setupText(28f, th.textPrimary, true, true, Paint.Align.LEFT), false);
+        if (!subTxt.isEmpty()) c.drawText(subTxt, l + 18f, t + 154f, th.setupText(13f, th.textSecondary, false, true, Paint.Align.LEFT));
+        if (st.getVisibleTabs().contains("climate")) {
+            th.drawComicButton(c, l + 18, b - 54, r - 18, b - 18, "냉난방 제어 열기", th.bgOchre, th.ochreInk, 13f, pressedIdx == hits.count, true);
+            hits.add(l + 18, b - 54, r - 18, b - 18, WallpadHitPool.KIND_NAMED_ACT, "goto-climate", null, 0, true, true, true);
+        }
+    }
+
+    private void drawHomeBottomTrio(Canvas c, WallpadTheme th, NativeArtCache art, NativeIcons icons, WallpadStateModel st,
+                                    WallpadHitPool hits, int pressedIdx, JSONObject pam, JSONObject air, boolean fanOn,
+                                    List<String> bottomLeftCards) {
+        int btY = 822, btB = 1068;
+        List<String> cards = st.resolveHomeBottomRightCards(bottomLeftCards);
         List<WallpadStateModel.CoverItem> covers = st.buildCovers();
         List<WallpadStateModel.HaApplianceItem> apps = st.buildHaAppliances();
         st.regAppliances.clear();
         st.regAppliances.addAll(apps);
-        if (!covers.isEmpty()) {
-            WallpadStateModel.CoverItem cv = covers.get(0);
-            th.drawComicTag(c, 1219, btY + 16, "커튼 · 블라인드", th.bgOchre, th.ochreInk);
-            th.drawEllipsized(c, cv.name + " (" + WallpadStateModel.localizeHaState(cv.state) + " · " + cv.position + "%)",
-                    1219f, btY + 124f, 317f, th.setupText(17f, th.textPrimary, true, true, Paint.Align.LEFT), false);
-            if ("pam".equals(cv.type)) {
-                th.drawComicButton(c, 1219, btB - 54, 1372, btB - 18, "열기", th.bgOchre, th.ochreInk, 13f, pressedIdx == hits.count, true);
-                hits.add(1219, btB - 54, 1372, btB - 18, WallpadHitPool.KIND_CURTAIN_CMD, cv.rootUuid, cv.controlSubUuid + "|open", 0, false, true, true);
-                th.drawComicButton(c, 1382, btB - 54, 1536, btB - 18, "닫기", th.bgPanel, th.textPrimary, 13f, pressedIdx == hits.count, true);
-                hits.add(1382, btB - 54, 1536, btB - 18, WallpadHitPool.KIND_CURTAIN_CMD, cv.rootUuid, cv.controlSubUuid + "|close", 0, false, true, true);
-            } else {
-                th.drawComicButton(c, 1219, btB - 54, 1372, btB - 18, "열기", th.bgOchre, th.ochreInk, 13f, pressedIdx == hits.count, true);
-                hits.add(1219, btB - 54, 1372, btB - 18, WallpadHitPool.KIND_COVER, cv.entityId, "open_cover", 0, false, true, true);
-                th.drawComicButton(c, 1382, btB - 54, 1536, btB - 18, "닫기", th.bgPanel, th.textPrimary, 13f, pressedIdx == hits.count, true);
-                hits.add(1382, btB - 54, 1536, btB - 18, WallpadHitPool.KIND_COVER, cv.entityId, "close_cover", 0, false, true, true);
-            }
-        } else if (!apps.isEmpty()) {
-            WallpadStateModel.HaApplianceItem ap = apps.get(0);
-            th.drawComicTag(c, 1219, btY + 16, "스마트 기기", th.bgOchre, th.ochreInk);
-            String appTxt = ap.name + " · " + WallpadStateModel.localizeHaState(ap.state);
-            th.drawEllipsized(c, appTxt, 1219f, btY + 128f, 317f, th.setupText(15f, th.textPrimary, true, false, Paint.Align.LEFT), false);
-            if (ap.controllable) {
-                String btnTxt = "vacuum".equals(ap.domain) ? (ap.active ? "복귀" : "청소 시작") : ("전원 " + (ap.active ? "ON" : "OFF"));
-                th.drawComicButton(c, 1219, btB - 54, 1536, btB - 18, btnTxt,
-                        ap.active ? th.bgSky : th.bgPanel, th.textPrimary, 13f, pressedIdx == hits.count, true);
-                hits.add(1219, btB - 54, 1536, btB - 18, WallpadHitPool.KIND_HA_APPLIANCE_TOGGLE,
-                        ap.entityId, ap.domain, 0, false, true, true);
-            } else {
-                th.drawComicButton(c, 1219, btB - 54, 1536, btB - 18, "설정 열기", th.bgPanel, th.textPrimary, 13f, pressedIdx == hits.count, true);
-                hits.add(1219, btB - 54, 1536, btB - 18, WallpadHitPool.KIND_OPEN_SETTINGS, null, null, 0, true, true, true);
-            }
-        } else {
-            th.drawComicTag(c, 1219, btY + 16, "스마트 기기", th.bgOchre, th.ochreInk);
-            th.drawEllipsized(c, "연동된 HA 기기가 없습니다", 1219f, btY + 128f, 317f,
-                    th.setupText(15f, th.textSecondary, true, false, Paint.Align.LEFT), false);
-            th.drawComicButton(c, 1219, btB - 54, 1536, btB - 18, "웹 설정 안내", th.bgPanel, th.textPrimary, 13f, pressedIdx == hits.count, true);
-            hits.add(1219, btB - 54, 1536, btB - 18, WallpadHitPool.KIND_OPEN_SETTINGS, null, null, 0, true, true, true);
-        }
 
-        // Trio 3: Power & Modes
-        drawBakedPanelBg(c, art, th, 1568, btY, 1908, btB, th.bgPanelAlt, "card_power_house.webp", NativeArtCache.VARIANT_DEFAULT, 3, 4);
-        th.drawComicTag(c, 1586, btY + 16, "집 전체 전력", th.bgPanel, th.textPrimary);
-        if (st.getVisibleTabs().contains("energy")) {
-            th.drawComicButton(c, 1806, btY + 14, 1890, btY + 50, "가전 보기", th.bgPanel, th.textPrimary, 13f, pressedIdx == hits.count, true);
-            hits.add(1806, btY + 14, 1890, btY + 50, WallpadHitPool.KIND_NAMED_ACT, "goto-energy", null, 0, true, true, true);
+        int count = Math.max(1, cards.size());
+        int gap = 14;
+        int totalW = 1908 - 820;
+        int cardW = (totalW - gap * (count - 1)) / count;
+
+        for (int i = 0; i < count; i++) {
+            String type = cards.get(i);
+            int cl = 820 + i * (cardW + gap);
+            int cr = (i == count - 1) ? 1908 : (cl + cardW);
+            int innerW = (cr - cl) - 36;
+
+            if ("indoor_air".equals(type)) {
+                drawBakedPanelBg(c, art, th, cl, btY, cr, btB, th.bgSage, "card_indoor_air.webp", NativeArtCache.VARIANT_SAGE, 3, 4);
+                boolean hasFan = st.hasFan();
+                boolean hasCleaner = st.hasAirCleaner();
+                th.drawComicTag(c, cl + 18, btY + 16, (hasFan || hasCleaner) ? "실내 환경 · 환기" : "실내 환경", th.bgPanel, th.textPrimary);
+                String airTemp = (air != null && air.has("temp")) ? WallpadStateModel.formatNum(air.optDouble("temp", 0)) : "--";
+                String airHum = (air != null && air.has("humidity")) ? String.valueOf(air.optInt("humidity", 0)) : "--";
+                int co2Val = air != null ? air.optInt("co2", 0) : 0;
+                int pm25Val = air != null ? air.optInt("pm25", 0) : 0;
+                c.drawText(airTemp + "° · " + airHum + "%", cl + 18f, btY + 128f, th.setupText(34f, th.textPrimary, true, true, Paint.Align.LEFT));
+                if (co2Val > 0 || pm25Val > 0) {
+                    String sub = (co2Val > 0 ? ("CO₂ " + co2Val) : "") + (co2Val > 0 && pm25Val > 0 ? " · " : "") + (pm25Val > 0 ? ("PM2.5 " + pm25Val) : "");
+                    c.drawText(sub, cl + 18f, btY + 150f, th.setupText(13f, th.textSecondary, false, true, Paint.Align.LEFT));
+                }
+                if (hasFan) {
+                    th.drawComicButton(c, cl + 18, btB - 54, cr - 18, btB - 18, fanOn ? "환기 가동 중 · 끄기" : "전열교환기 환기 켜기",
+                            fanOn ? th.bgSage : th.bgOchre, fanOn ? th.textPrimary : th.ochreInk, 13f, pressedIdx == hits.count, true);
+                    hits.add(cl + 18, btB - 54, cr - 18, btB - 18, WallpadHitPool.KIND_NAMED_ACT, "toggle-fan", null, 0, false, true, true);
+                } else if (hasCleaner) {
+                    JSONObject cleaner = st.optObj(pam, "airCleaner");
+                    boolean clOn = st.getOverrideBool("cleaner_sw", cleaner != null && cleaner.optBoolean("on", false));
+                    th.drawComicButton(c, cl + 18, btB - 54, cr - 18, btB - 18, clOn ? "공기청정기 가동 중 · 끄기" : "공기청정기 켜기",
+                            clOn ? th.bgSage : th.bgOchre, clOn ? th.textPrimary : th.ochreInk, 13f, pressedIdx == hits.count, true);
+                    hits.add(cl + 18, btB - 54, cr - 18, btB - 18, WallpadHitPool.KIND_NAMED_ACT, "toggle-pam-cleaner", null, 0, false, true, true);
+                }
+            } else if ("curtain".equals(type) && !covers.isEmpty()) {
+                drawBakedPanelBg(c, art, th, cl, btY, cr, btB, th.bgPanel, "card_curtain.webp", NativeArtCache.VARIANT_DEFAULT, 3, 4);
+                WallpadStateModel.CoverItem cv = covers.get(0);
+                th.drawComicTag(c, cl + 18, btY + 16, "커튼 · 블라인드", th.bgOchre, th.ochreInk);
+                th.drawEllipsized(c, cv.name + " (" + WallpadStateModel.localizeHaState(cv.state) + " · " + cv.position + "%)",
+                        cl + 18f, btY + 124f, innerW, th.setupText(17f, th.textPrimary, true, true, Paint.Align.LEFT), false);
+                int mid = (cl + 18 + cr - 18) / 2;
+                if ("pam".equals(cv.type)) {
+                    th.drawComicButton(c, cl + 18, btB - 54, mid - 5, btB - 18, "열기", th.bgOchre, th.ochreInk, 13f, pressedIdx == hits.count, true);
+                    hits.add(cl + 18, btB - 54, mid - 5, btB - 18, WallpadHitPool.KIND_CURTAIN_CMD, cv.rootUuid, cv.controlSubUuid + "|open", 0, false, true, true);
+                    th.drawComicButton(c, mid + 5, btB - 54, cr - 18, btB - 18, "닫기", th.bgPanel, th.textPrimary, 13f, pressedIdx == hits.count, true);
+                    hits.add(mid + 5, btB - 54, cr - 18, btB - 18, WallpadHitPool.KIND_CURTAIN_CMD, cv.rootUuid, cv.controlSubUuid + "|close", 0, false, true, true);
+                } else {
+                    th.drawComicButton(c, cl + 18, btB - 54, mid - 5, btB - 18, "열기", th.bgOchre, th.ochreInk, 13f, pressedIdx == hits.count, true);
+                    hits.add(cl + 18, btB - 54, mid - 5, btB - 18, WallpadHitPool.KIND_COVER, cv.entityId, "open_cover", 0, false, true, true);
+                    th.drawComicButton(c, mid + 5, btB - 54, cr - 18, btB - 18, "닫기", th.bgPanel, th.textPrimary, 13f, pressedIdx == hits.count, true);
+                    hits.add(mid + 5, btB - 54, cr - 18, btB - 18, WallpadHitPool.KIND_COVER, cv.entityId, "close_cover", 0, false, true, true);
+                }
+            } else if ("appliance".equals(type) && !apps.isEmpty()) {
+                drawBakedPanelBg(c, art, th, cl, btY, cr, btB, th.bgPanel, "card_curtain.webp", NativeArtCache.VARIANT_DEFAULT, 3, 4);
+                WallpadStateModel.HaApplianceItem ap = apps.get(0);
+                th.drawComicTag(c, cl + 18, btY + 16, "스마트 기기", th.bgOchre, th.ochreInk);
+                String appTxt = ap.name + " · " + WallpadStateModel.localizeHaState(ap.state);
+                th.drawEllipsized(c, appTxt, cl + 18f, btY + 128f, innerW, th.setupText(15f, th.textPrimary, true, false, Paint.Align.LEFT), false);
+                if (ap.controllable) {
+                    String btnTxt = "vacuum".equals(ap.domain) ? (ap.active ? "복귀" : "청소 시작") : ("전원 " + (ap.active ? "ON" : "OFF"));
+                    th.drawComicButton(c, cl + 18, btB - 54, cr - 18, btB - 18, btnTxt,
+                            ap.active ? th.bgSky : th.bgPanel, th.textPrimary, 13f, pressedIdx == hits.count, true);
+                    hits.add(cl + 18, btB - 54, cr - 18, btB - 18, WallpadHitPool.KIND_HA_APPLIANCE_TOGGLE,
+                            ap.entityId, ap.domain, 0, false, true, true);
+                } else if (st.getVisibleTabs().contains("energy")) {
+                    th.drawComicButton(c, cl + 18, btB - 54, cr - 18, btB - 18, "가전 상태 보기", th.bgPanel, th.textPrimary, 13f, pressedIdx == hits.count, true);
+                    hits.add(cl + 18, btB - 54, cr - 18, btB - 18, WallpadHitPool.KIND_NAMED_ACT, "goto-energy", null, 0, true, true, true);
+                }
+            } else if ("power_modes".equals(type)) {
+                drawBakedPanelBg(c, art, th, cl, btY, cr, btB, th.bgPanelAlt, "card_power_house.webp", NativeArtCache.VARIANT_DEFAULT, 3, 4);
+                boolean hasPower = st.hasPowerSensor();
+                boolean hasOutlets = !st.buildOutlets().isEmpty();
+                boolean hasAway = st.hasAwayMode();
+                boolean hasSleepTarget = !st.buildAllLightItems().isEmpty() || !covers.isEmpty();
+                th.drawComicTag(c, cl + 18, btY + 16, hasPower ? "집 전체 전력" : "홈 모드", th.bgPanel, th.textPrimary);
+                if (st.getVisibleTabs().contains("energy")) {
+                    th.drawComicButton(c, cr - 102, btY + 14, cr - 18, btY + 50, "가전 보기", th.bgPanel, th.textPrimary, 13f, pressedIdx == hits.count, true);
+                    hits.add(cr - 102, btY + 14, cr - 18, btY + 50, WallpadHitPool.KIND_NAMED_ACT, "goto-energy", null, 0, true, true, true);
+                }
+                if (hasPower) {
+                    long wholeW = Math.round(st.getWholePowerW());
+                    c.drawText(wholeW + " W", cl + 18f, btY + 128f, th.setupText(34f, th.textPrimary, true, true, Paint.Align.LEFT));
+                    if (hasOutlets) {
+                        long pamW = Math.round(pam != null ? pam.optDouble("totalPowerW", 0.0) : 0.0);
+                        int outOn = pam != null ? pam.optInt("outletsOn", 0) : 0;
+                        c.drawText("대기 콘센트 " + pamW + " W (" + outOn + "개)", cl + 18f, btY + 150f, th.setupText(13f, th.textSecondary, false, true, Paint.Align.LEFT));
+                    }
+                } else {
+                    int onLights = 0;
+                    List<WallpadStateModel.LightItem> ls = st.buildAllLightItems();
+                    for (int li = 0; li < ls.size(); li++) if (ls.get(li).on) onLights++;
+                    c.drawText(onLights > 0 ? ("조명 " + onLights + "개 켜짐") : "모든 조명 꺼짐", cl + 18f, btY + 128f,
+                            th.setupText(26f, th.textPrimary, true, true, Paint.Align.LEFT));
+                }
+                if (hasAway && hasSleepTarget) {
+                    int mid = (cl + 18 + cr - 18) / 2;
+                    JSONObject awaySw = st.optObj(pam, "awayMode");
+                    boolean awayOn = st.getOverrideBool("awayMode", awaySw != null && awaySw.optBoolean("on", false));
+                    th.drawComicButton(c, cl + 18, btB - 54, mid - 5, btB - 18, "외출 " + (awayOn ? "ON" : "OFF"),
+                            awayOn ? th.bgOchre : th.bgPanel, awayOn ? th.ochreInk : th.textPrimary, 13f, pressedIdx == hits.count, true);
+                    hits.add(cl + 18, btB - 54, mid - 5, btB - 18, WallpadHitPool.KIND_NAMED_ACT, "scene-away", null, 0, false, true, true);
+                    th.drawComicButton(c, mid + 5, btB - 54, cr - 18, btB - 18, "취침 모드", th.bgPanel, th.textPrimary, 13f, pressedIdx == hits.count, true);
+                    hits.add(mid + 5, btB - 54, cr - 18, btB - 18, WallpadHitPool.KIND_NAMED_ACT, "scene-sleep", null, 0, false, true, true);
+                } else if (hasAway) {
+                    JSONObject awaySw = st.optObj(pam, "awayMode");
+                    boolean awayOn = st.getOverrideBool("awayMode", awaySw != null && awaySw.optBoolean("on", false));
+                    th.drawComicButton(c, cl + 18, btB - 54, cr - 18, btB - 18, "외출 모드 " + (awayOn ? "ON" : "OFF"),
+                            awayOn ? th.bgOchre : th.bgPanel, awayOn ? th.ochreInk : th.textPrimary, 13f, pressedIdx == hits.count, true);
+                    hits.add(cl + 18, btB - 54, cr - 18, btB - 18, WallpadHitPool.KIND_NAMED_ACT, "scene-away", null, 0, false, true, true);
+                } else if (hasSleepTarget) {
+                    th.drawComicButton(c, cl + 18, btB - 54, cr - 18, btB - 18, "취침 모드 (소등 · 커튼 닫기)", th.bgPanel, th.textPrimary, 13f, pressedIdx == hits.count, true);
+                    hits.add(cl + 18, btB - 54, cr - 18, btB - 18, WallpadHitPool.KIND_NAMED_ACT, "scene-sleep", null, 0, false, true, true);
+                }
+            } else if ("climate_summary".equals(type)) {
+                drawHomeClimateSummaryCard(c, th, art, st, hits, pressedIdx, cl, btY, cr, btB);
+            } else if ("forecast".equals(type)) {
+                drawHomeForecastCard(c, th, icons, st, hits, pressedIdx, cl, btY, cr, btB);
+            } else {
+                drawBakedPanelBg(c, art, th, cl, btY, cr, btB, th.bgSage, "card_indoor_air.webp", NativeArtCache.VARIANT_SAGE, 3, 4);
+                WallpadStateModel.WeatherSummary ws = st.getWeatherSummary();
+                WallpadStateModel.WeatherFx wfx = st.resolveWeatherFx(st.effTheme);
+                th.drawComicTag(c, cl + 18, btY + 16, "실외 대기질 · 바람", th.bgPanel, th.textPrimary);
+                th.drawComicBadgeRight(c, cr - 18, btY + 16, ws.grade.isEmpty() ? "--" : ("대기 " + ws.grade), th.badgeBg, th.textPrimary, false);
+                c.drawText(ws.temp + "° · " + ws.cond, cl + 18f, btY + 128f, th.setupText(32f, th.textPrimary, true, true, Paint.Align.LEFT));
+                String pmInfo = (!ws.pm25.isEmpty() ? ("PM2.5 " + ws.pm25 + " · PM10 " + ws.pm10 + " · ") : "")
+                        + wfx.bearingKo + " " + WallpadStateModel.formatNum(wfx.windMs) + "m/s";
+                th.drawEllipsized(c, pmInfo, cl + 18f, btY + 150f, innerW, th.setupText(13f, th.textSecondary, false, true, Paint.Align.LEFT), false);
+                th.drawComicButton(c, cl + 18, btB - 54, cr - 18, btB - 18, "상세 날씨 예보 보기", th.bgOchre, th.ochreInk, 13f, pressedIdx == hits.count, true);
+                hits.add(cl + 18, btB - 54, cr - 18, btB - 18, WallpadHitPool.KIND_NAMED_ACT, "open-weather", null, 0, true, true, true);
+            }
         }
-        long wholeW = Math.round(st.getWholePowerW());
-        long pamW = Math.round(pam != null ? pam.optDouble("totalPowerW", 0.0) : 0.0);
-        int outOn = pam != null ? pam.optInt("outletsOn", 0) : 0;
-        c.drawText(wholeW + " W", 1586f, btY + 128f, th.setupText(34f, th.textPrimary, true, true, Paint.Align.LEFT));
-        c.drawText("대기 콘센트 " + pamW + " W (" + outOn + "개)", 1586f, btY + 150f, th.setupText(13f, th.textSecondary, false, true, Paint.Align.LEFT));
-        JSONObject awaySw = st.optObj(pam, "awayMode");
-        boolean awayOn = st.getOverrideBool("awayMode", awaySw != null && awaySw.optBoolean("on", false));
-        th.drawComicButton(c, 1586, btB - 54, 1733, btB - 18, "외출 " + (awayOn ? "ON" : "OFF"),
-                awayOn ? th.bgOchre : th.bgPanel, awayOn ? th.ochreInk : th.textPrimary, 13f, pressedIdx == hits.count, true);
-        hits.add(1586, btB - 54, 1733, btB - 18, WallpadHitPool.KIND_NAMED_ACT, "scene-away", null, 0, false, true, true);
-        th.drawComicButton(c, 1743, btB - 54, 1890, btB - 18, "취침 모드", th.bgPanel, th.textPrimary, 13f, pressedIdx == hits.count, true);
-        hits.add(1743, btB - 54, 1890, btB - 18, WallpadHitPool.KIND_NAMED_ACT, "scene-sleep", null, 0, false, true, true);
     }
 
     public void drawHomeLightsSection(Canvas c, WallpadTheme th, NativeArtCache art, NativeIcons icons,
@@ -436,7 +592,12 @@ public final class WallpadTabRenderer {
 
         if (quickLights.isEmpty()) {
             th.drawBox(c, 820, 132, 1908, 796, th.bgPanelAlt, 3, 3);
-            c.drawText("감지된 조명이 없습니다. 설정에서 기기 구성을 확인하세요.", 1364f, 464f, th.setupText(18f, th.textSecondary, false, false, Paint.Align.CENTER));
+            c.drawText("스마트폰 웹 설정에서 조명을 연동할 수 있습니다.", 1364f, 434f,
+                    th.setupText(20f, th.textPrimary, true, false, Paint.Align.CENTER));
+            c.drawText("설정 → QR · PIN 보기에서 홈 Wi-Fi로 접속하세요.", 1364f, 470f,
+                    th.setupText(15f, th.textSecondary, false, false, Paint.Align.CENTER));
+            th.drawComicButton(c, 1244, 504, 1484, 554, "QR · PIN 설정 열기", th.bgOchre, th.ochreInk, 15f, pressedIdx == hits.count, false);
+            hits.add(1244, 504, 1484, 554, WallpadHitPool.KIND_OPEN_QR_MODAL, null, null, 0, true, true, false);
             return;
         }
         int tileW = 261, tileH = 331, gap = 14;
@@ -600,13 +761,27 @@ public final class WallpadTabRenderer {
 
         int cbY = hCnt > 0 ? 443 : 82, cbB = 1068;
         boolean hasExtraClimate = !aircons.isEmpty() || !haClimates.isEmpty();
-        if (hasExtraClimate) {
-            drawExtraClimatePanel(c, th, art, hits, pressedIdx, 12, cbY, 664, cbB, aircons, haClimates);
-            drawVentilationPanel(c, th, art, icons, st, hits, pressedIdx, 680, cbY, 1301, cbB);
-            drawAirQualityPanel(c, th, art, st, 1317, cbY, 1908, cbB);
-        } else {
-            drawVentilationPanel(c, th, art, icons, st, hits, pressedIdx, 12, cbY, 1020, cbB);
-            drawAirQualityPanel(c, th, art, st, 1036, cbY, 1908, cbB);
+        boolean hasVent = st.hasFan() || st.hasAirCleaner();
+        boolean hasAirPanel = st.hasAirQuality() || !st.getWeatherSummary().pm25.isEmpty() || !st.getWeatherSummary().grade.isEmpty();
+        int panelCount = (hasExtraClimate ? 1 : 0) + (hasVent ? 1 : 0) + (hasAirPanel ? 1 : 0);
+        if (panelCount > 0) {
+            int pGap = 16;
+            int pW = (1896 - pGap * (panelCount - 1)) / panelCount;
+            int px = 12;
+            int drawn = 0;
+            if (hasExtraClimate) {
+                int pr = (++drawn == panelCount) ? 1908 : (px + pW);
+                drawExtraClimatePanel(c, th, art, hits, pressedIdx, px, cbY, pr, cbB, aircons, haClimates);
+                px = pr + pGap;
+            }
+            if (hasVent) {
+                int pr = (++drawn == panelCount) ? 1908 : (px + pW);
+                drawVentilationPanel(c, th, art, icons, st, hits, pressedIdx, px, cbY, pr, cbB);
+                px = pr + pGap;
+            }
+            if (hasAirPanel) {
+                drawAirQualityPanel(c, th, art, st, px, cbY, 1908, cbB);
+            }
         }
     }
 
@@ -616,7 +791,10 @@ public final class WallpadTabRenderer {
         th.drawBox(c, l, t, r, b, th.bgPanel, 3, 4);
         th.drawComicTag(c, l + 20, t + 20, !aircons.isEmpty() ? "시스템 에어컨 · 보조 냉난방" : "HA 냉난방 · 온수매트", th.bgSky, th.textPrimary);
         int total = Math.min(4, aircons.size() + haClimates.size());
-        int cardW = 300, cardH = total <= 2 ? (b - t - 86) : 254, gap = 12;
+        int gap = 12;
+        int cols = total <= 1 ? 1 : 2;
+        int cardW = ((r - l - 40) - gap * (cols - 1)) / cols;
+        int cardH = total <= 2 ? (b - t - 86) : ((b - t - 86 - gap) / 2);
         int idx = 0;
         for (int i = 0; i < aircons.size() && idx < total; i++, idx++) {
             WallpadStateModel.AirconItem ac = aircons.get(i);
@@ -705,6 +883,7 @@ public final class WallpadTabRenderer {
         th.drawComicBadgeRight(c, r - 20, t + 20, "외기 " + outGrade, th.badgeBg, "좋음".equals(outGrade) ? th.accentEmerald : th.textPrimary, false);
 
         JSONObject air = st.optObj(st.pamObj(), "airQuality");
+        boolean hasIndoor = st.hasAirQuality();
         double inTemp = (air != null && air.has("temp")) ? air.optDouble("temp", 20.0) : 0.0;
         int inHum = air != null ? air.optInt("humidity", 0) : 0;
         int co2 = air != null ? air.optInt("co2", 0) : 0;
@@ -713,9 +892,10 @@ public final class WallpadTabRenderer {
         double outPm25Num = 0.0;
         try { outPm25Num = Double.parseDouble(w.pm25); } catch (Exception ignored) {}
 
+        int startIdx = hasIndoor ? 0 : 4;
         String[] barVals = {
-                (air != null && air.has("temp") ? WallpadStateModel.formatNum(inTemp) : "--") + " °C",
-                (air != null && air.has("humidity") ? String.valueOf(inHum) : "--") + " %",
+                WallpadStateModel.formatNum(inTemp) + " °C",
+                inHum + " %",
                 co2 + " ppm",
                 pm25 + " / " + pm10 + " ㎍/㎥",
                 (w.pm25.isEmpty() ? "--" : w.pm25) + " / " + (w.pm10.isEmpty() ? "--" : w.pm10) + " ㎍/㎥"
@@ -723,8 +903,10 @@ public final class WallpadTabRenderer {
         double[] barPcts = {(inTemp / 35.0) * 100.0, inHum, (co2 / 2000.0) * 100.0, (pm25 / 75.0) * 100.0, (outPm25Num / 75.0) * 100.0};
         int[] barCols = {WallpadTheme.TRACK_SKY, WallpadTheme.TRACK_SKY, co2 >= 1200 ? WallpadTheme.TRACK_CORAL : WallpadTheme.TRACK_EMERALD,
                 pm25 > 35 ? WallpadTheme.TRACK_CORAL : WallpadTheme.TRACK_EMERALD, WallpadTheme.TRACK_SKY};
-        for (int bi = 0; bi < 5; bi++) {
-            int rowY = t + 86 + bi * 102;
+        int row = 0;
+        for (int bi = startIdx; bi < 5; bi++) {
+            int rowY = t + 86 + row * 102;
+            row++;
             c.drawText(BAR_LABELS[bi], l + 20f, rowY, th.setupText(14f, th.textPrimary, false, false, Paint.Align.LEFT));
             th.drawComicBadgeRight(c, r - 20, rowY - 19, barVals[bi], th.badgeBg, th.textPrimary, true);
             th.drawTrackBar(c, l + 20, rowY + 14, r - 20, rowY + 26, (float) Math.max(6.0, Math.min(100.0, Math.round(barPcts[bi]))), barCols[bi]);
@@ -766,90 +948,124 @@ public final class WallpadTabRenderer {
         WallpadStateModel.DoorAlertInfo doors = st.getDoorAlertInfo();
         List<WallpadStateModel.HaDoorSensorItem> haDoors = st.buildHaDoorSensors();
 
-        th.drawBox(c, 12, 82, 622, 712, th.bgPanel, 3, 4);
-        th.drawComicTag(c, 32, 102, "공동현관 · 우리집 출입", th.bgSky, th.textPrimary);
+        boolean showVisitorPanel = st.hasNativeVendorHome() || visitLen > 0;
+        boolean showDoorPanel = st.hasNativeVendorHome() || lock != null;
+        int leftR = showVisitorPanel ? 622 : 1908;
 
-        boolean fdPr = pressedIdx == hits.count;
-        int fdOff = fdPr ? 3 : 0;
-        drawBakedPanelBg(c, art, th, 32 + fdOff, 148 + fdOff, 602 + fdOff, 272 + fdOff, th.bgPanelAlt, "card_front_door.webp", NativeArtCache.VARIANT_DEFAULT, 3, fdPr ? 0 : 3);
-        icons.drawLock(c, 58 + fdOff, 176f + fdOff, 24f, false, th);
-        th.drawComicBadgeRight(c, 588 + fdOff, 164 + fdOff, "확인", th.badgeBg, th.textPrimary, false);
-        c.drawText("우리집 현관 열기", 48 + fdOff, 252f + fdOff, th.setupText(21f, th.textPrimary, true, false, Paint.Align.LEFT));
-        hits.add(32, 148, 602, 272, WallpadHitPool.KIND_NAMED_ACT, "open-front", null, 0, false, true, false);
+        if (showDoorPanel) {
+            th.drawBox(c, 12, 82, leftR, 712, th.bgPanel, 3, 4);
+            th.drawComicTag(c, 32, 102, "공동현관 · 우리집 출입", th.bgSky, th.textPrimary);
 
-        boolean showCctv = st.hasNativeCctv();
-        boolean showVendorHome = st.hasNativeVendorHome();
-        int btnCount = 1 + (showCctv ? 1 : 0) + (showVendorHome ? 1 : 0);
-        int bGap = 8;
-        int totalW = 602 - 32;
-        int btnW = (totalW - bGap * (btnCount - 1)) / btnCount;
-        int bx = 32;
-        th.drawComicButton(c, bx, 290, bx + btnW, 328, "현관 카메라", th.bgPanel, th.textPrimary, 13f, pressedIdx == hits.count, true);
-        hits.add(bx, 290, bx + btnW, 328, WallpadHitPool.KIND_NAMED_ACT, "monitor-door", null, 0, false, true, true);
-        bx += btnW + bGap;
-        if (showCctv) {
-            int br = showVendorHome ? (bx + btnW) : 602;
-            th.drawComicButton(c, bx, 290, br, 328, "단지 CCTV", th.bgPanel, th.textPrimary, 13f, pressedIdx == hits.count, true);
-            hits.add(bx, 290, br, 328, WallpadHitPool.KIND_LAUNCH_APP, "com.commax.CCTVViewer", null, 0, false, true, true);
-            bx = br + bGap;
-        }
-        if (showVendorHome) {
-            th.drawComicButton(c, bx, 290, 602, 328, st.getNativeHomeShortLabel(), th.bgPanel, th.textPrimary, 13f, pressedIdx == hits.count, true);
-            hits.add(bx, 290, 602, 328, WallpadHitPool.KIND_LAUNCH_APP, "com.commax.homeopticon", null, 0, false, true, true);
-        }
+            if (st.hasNativeVendorHome()) {
+                boolean fdPr = pressedIdx == hits.count;
+                int fdOff = fdPr ? 3 : 0;
+                drawBakedPanelBg(c, art, th, 32 + fdOff, 148 + fdOff, leftR - 20 + fdOff, 272 + fdOff, th.bgPanelAlt, "card_front_door.webp", NativeArtCache.VARIANT_DEFAULT, 3, fdPr ? 0 : 3);
+                icons.drawLock(c, 58 + fdOff, 176f + fdOff, 24f, false, th);
+                th.drawComicBadgeRight(c, leftR - 34 + fdOff, 164 + fdOff, "확인", th.badgeBg, th.textPrimary, false);
+                c.drawText("우리집 현관 열기", 48 + fdOff, 252f + fdOff, th.setupText(21f, th.textPrimary, true, false, Paint.Align.LEFT));
+                hits.add(32, 148, leftR - 20, 272, WallpadHitPool.KIND_NAMED_ACT, "open-front", null, 0, false, true, false);
 
-        if (lock != null) {
-            th.drawBox(c, 32, 348, 602, 434, lock.locked ? th.bgSage : th.bgCoral, 2, 0);
-            icons.drawLock(c, 64f, 391f, 24f, !lock.locked, th);
-            c.drawText(lock.name + ": " + (lock.locked ? "잠김" : "열림"), 92f, th.centerBaseline(391f, th.setupText(17f, th.textPrimary, true, false, Paint.Align.LEFT)), th.setupText(17f, th.textPrimary, true, false, Paint.Align.LEFT));
-            th.drawComicButton(c, 444, 368, 586, 414, lock.locked ? "잠금 해제" : "잠그기",
-                    lock.locked ? th.bgCoral : th.bgOchre, th.textPrimary, 13f, pressedIdx == hits.count, true);
-            hits.add(444, 368, 586, 414, WallpadHitPool.KIND_DOORLOCK_TOGGLE, lock.rootUuid, lock.subUuid + "|" + (lock.locked ? "unlock" : "lock"), lock.num, false, true, true);
-        }
+                boolean showCctv = st.hasNativeCctv();
+                boolean showVendorHome = st.hasNativeVendorHome();
+                int btnCount = 1 + (showCctv ? 1 : 0) + (showVendorHome ? 1 : 0);
+                int bGap = 8;
+                int totalW = (leftR - 20) - 32;
+                int btnW = (totalW - bGap * (btnCount - 1)) / btnCount;
+                int bx = 32;
+                th.drawComicButton(c, bx, 290, bx + btnW, 328, "현관 카메라", th.bgPanel, th.textPrimary, 13f, pressedIdx == hits.count, true);
+                hits.add(bx, 290, bx + btnW, 328, WallpadHitPool.KIND_NAMED_ACT, "monitor-door", null, 0, false, true, true);
+                bx += btnW + bGap;
+                if (showCctv) {
+                    int br = showVendorHome ? (bx + btnW) : (leftR - 20);
+                    th.drawComicButton(c, bx, 290, br, 328, "단지 CCTV", th.bgPanel, th.textPrimary, 13f, pressedIdx == hits.count, true);
+                    hits.add(bx, 290, br, 328, WallpadHitPool.KIND_LAUNCH_APP, "com.commax.CCTVViewer", null, 0, false, true, true);
+                    bx = br + bGap;
+                }
+                if (showVendorHome) {
+                    th.drawComicButton(c, bx, 290, leftR - 20, 328, st.getNativeHomeShortLabel(), th.bgPanel, th.textPrimary, 13f, pressedIdx == hits.count, true);
+                    hits.add(bx, 290, leftR - 20, 328, WallpadHitPool.KIND_LAUNCH_APP, "com.commax.homeopticon", null, 0, false, true, true);
+                }
+            }
 
-        int logTop = lock != null ? 452 : 348;
-        th.drawBox(c, 32, logTop, 602, logTop + 76, th.bgInset, 2, 0);
-        String entryLog = entry != null ? entry.optString("lastEntryLog", "대기 중") : "대기 중";
-        th.drawEllipsized(c, "최근 동작: " + entryLog, 46f, logTop + 30f, 542f, th.setupText(13f, th.textPrimary, false, true, Paint.Align.LEFT), false);
-        JSONObject lastCar = st.optObj(entry, "lastCarEvent");
-        th.drawEllipsized(c, "차량 입출차: " + (lastCar != null ? lastCar.optString("label", "대기 중") : "대기 중"), 46f, logTop + 56f, 542f, th.setupText(13f, th.textSecondary, false, true, Paint.Align.LEFT), false);
+            if (lock != null) {
+                int lkTop = st.hasNativeVendorHome() ? 348 : 152;
+                th.drawBox(c, 32, lkTop, leftR - 20, lkTop + 86, lock.locked ? th.bgSage : th.bgCoral, 2, 0);
+                icons.drawLock(c, 64f, lkTop + 43f, 24f, !lock.locked, th);
+                c.drawText(lock.name + ": " + (lock.locked ? "잠김" : "열림"), 92f, th.centerBaseline(lkTop + 43f, th.setupText(17f, th.textPrimary, true, false, Paint.Align.LEFT)), th.setupText(17f, th.textPrimary, true, false, Paint.Align.LEFT));
+                th.drawComicButton(c, leftR - 178, lkTop + 20, leftR - 36, lkTop + 66, lock.locked ? "잠금 해제" : "잠그기",
+                        lock.locked ? th.bgCoral : th.bgOchre, th.textPrimary, 13f, pressedIdx == hits.count, true);
+                hits.add(leftR - 178, lkTop + 20, leftR - 36, lkTop + 66, WallpadHitPool.KIND_DOORLOCK_TOGGLE, lock.rootUuid, lock.subUuid + "|" + (lock.locked ? "unlock" : "lock"), lock.num, false, true, true);
+            }
 
-        boolean anyOpen = doors.anySecurity || doors.anyHaDoorOpen;
-        JSONObject awaySw = st.optObj(pam, "awayMode"), prevSw = st.optObj(pam, "preventMode");
-        boolean awayOn = st.getOverrideBool("awayMode", awaySw != null && awaySw.optBoolean("on", false));
-        boolean prevOn = st.getOverrideBool("prevent_sw", prevSw != null && prevSw.optBoolean("on", false));
-        th.drawBox(c, 12, 728, 622, 1068, th.bgSky, 3, 4);
-        th.drawComicTag(c, 32, 748, "방범 · 문열림 센서", th.bgOchre, th.ochreInk);
-        th.drawComicBadgeRight(c, 602, 748, anyOpen ? "열림 감지" : "모두 안전", anyOpen ? th.bgCoral : th.badgeBg, anyOpen ? th.accentCoral : th.accentEmerald, false);
-        th.drawComicButton(c, 32, 792, 311, 828, "방범 경계 " + (prevOn ? "ON" : "OFF"), prevOn ? th.bgSage : th.bgPanel, th.textPrimary, 13f, pressedIdx == hits.count, true);
-        hits.add(32, 792, 311, 828, WallpadHitPool.KIND_NAMED_ACT, "toggle-prevent", null, 0, false, true, true);
-        th.drawComicButton(c, 323, 792, 602, 828, "외출 모드 " + (awayOn ? "ON" : "OFF"), awayOn ? th.bgOchre : th.bgPanel, awayOn ? th.ochreInk : th.textPrimary, 13f, pressedIdx == hits.count, true);
-        hits.add(323, 792, 602, 828, WallpadHitPool.KIND_NAMED_ACT, "scene-away", null, 0, false, true, true);
-
-        int chipIdx = 0;
-        if (zones != null) {
-            for (int z = 0; z < zones.length() && chipIdx < 4; z++) {
-                JSONObject zn = zones.optJSONObject(z);
-                if (zn == null || zn.optBoolean("hidden", false)) continue;
-                drawSensorChip(c, th, chipIdx++, zn.optString("name", "구역 " + (z + 1)), zn.optBoolean("detected", false));
+            if (st.hasNativeVendorHome()) {
+                int logTop = lock != null ? 452 : 348;
+                th.drawBox(c, 32, logTop, leftR - 20, logTop + 76, th.bgInset, 2, 0);
+                String entryLog = entry != null ? entry.optString("lastEntryLog", "대기 중") : "대기 중";
+                th.drawEllipsized(c, "최근 동작: " + entryLog, 46f, logTop + 30f, (leftR - 20) - 60f, th.setupText(13f, th.textPrimary, false, true, Paint.Align.LEFT), false);
+                JSONObject lastCar = st.optObj(entry, "lastCarEvent");
+                th.drawEllipsized(c, "차량 입출차: " + (lastCar != null ? lastCar.optString("label", "대기 중") : "대기 중"), 46f, logTop + 56f, (leftR - 20) - 60f, th.setupText(13f, th.textSecondary, false, true, Paint.Align.LEFT), false);
             }
         }
-        for (int hd = 0; hd < haDoors.size() && chipIdx < 4; hd++) {
-            drawSensorChip(c, th, chipIdx++, haDoors.get(hd).name, haDoors.get(hd).open);
+
+        int secTop = showDoorPanel ? 728 : 82;
+        boolean anyOpen = doors.anySecurity || doors.anyHaDoorOpen;
+        boolean hasPrev = st.hasPreventMode();
+        boolean hasAway = st.hasAwayMode();
+        JSONObject awaySw = st.optObj(pam, "awayMode"), prevSw = st.optObj(pam, "preventMode");
+        boolean awayOn = hasAway && st.getOverrideBool("awayMode", awaySw != null && awaySw.optBoolean("on", false));
+        boolean prevOn = hasPrev && st.getOverrideBool("prevent_sw", prevSw != null && prevSw.optBoolean("on", false));
+        th.drawBox(c, 12, secTop, leftR, 1068, th.bgSky, 3, 4);
+        th.drawComicTag(c, 32, secTop + 20, "방범 · 문열림 센서", th.bgOchre, th.ochreInk);
+        th.drawComicBadgeRight(c, leftR - 20, secTop + 20, anyOpen ? "열림 감지" : "모두 안전", anyOpen ? th.bgCoral : th.badgeBg, anyOpen ? th.accentCoral : th.accentEmerald, false);
+        int chipTop = secTop + 68;
+        if (hasPrev || hasAway) {
+            int btnY = secTop + 64, btnB = secTop + 100;
+            if (hasPrev && hasAway) {
+                int mid = (32 + leftR - 20) / 2;
+                th.drawComicButton(c, 32, btnY, mid - 6, btnB, "방범 경계 " + (prevOn ? "ON" : "OFF"), prevOn ? th.bgSage : th.bgPanel, th.textPrimary, 13f, pressedIdx == hits.count, true);
+                hits.add(32, btnY, mid - 6, btnB, WallpadHitPool.KIND_NAMED_ACT, "toggle-prevent", null, 0, false, true, true);
+                th.drawComicButton(c, mid + 6, btnY, leftR - 20, btnB, "외출 모드 " + (awayOn ? "ON" : "OFF"), awayOn ? th.bgOchre : th.bgPanel, awayOn ? th.ochreInk : th.textPrimary, 13f, pressedIdx == hits.count, true);
+                hits.add(mid + 6, btnY, leftR - 20, btnB, WallpadHitPool.KIND_NAMED_ACT, "scene-away", null, 0, false, true, true);
+            } else if (hasPrev) {
+                th.drawComicButton(c, 32, btnY, leftR - 20, btnB, "방범 경계 " + (prevOn ? "ON" : "OFF"), prevOn ? th.bgSage : th.bgPanel, th.textPrimary, 13f, pressedIdx == hits.count, true);
+                hits.add(32, btnY, leftR - 20, btnB, WallpadHitPool.KIND_NAMED_ACT, "toggle-prevent", null, 0, false, true, true);
+            } else {
+                th.drawComicButton(c, 32, btnY, leftR - 20, btnB, "외출 모드 " + (awayOn ? "ON" : "OFF"), awayOn ? th.bgOchre : th.bgPanel, awayOn ? th.ochreInk : th.textPrimary, 13f, pressedIdx == hits.count, true);
+                hits.add(32, btnY, leftR - 20, btnB, WallpadHitPool.KIND_NAMED_ACT, "scene-away", null, 0, false, true, true);
+            }
+            chipTop = secTop + 114;
         }
 
-        drawVisitorArchive(c, th, st, hits, pressedIdx, visitors, visitLen);
+        int chipCols = showVisitorPanel ? 2 : 4;
+        int chipMax = showVisitorPanel ? 4 : 16;
+        int chipGap = 12;
+        int chipW = ((leftR - 20) - 32 - chipGap * (chipCols - 1)) / chipCols;
+        int chipIdx = 0;
+        if (zones != null) {
+            for (int z = 0; z < zones.length() && chipIdx < chipMax; z++) {
+                JSONObject zn = zones.optJSONObject(z);
+                if (zn == null || zn.optBoolean("hidden", false)) continue;
+                drawSensorChip(c, th, chipIdx++, chipCols, 32, chipTop, chipW, chipGap, zn.optString("name", "구역 " + (z + 1)), zn.optBoolean("detected", false));
+            }
+        }
+        for (int hd = 0; hd < haDoors.size() && chipIdx < chipMax; hd++) {
+            drawSensorChip(c, th, chipIdx++, chipCols, 32, chipTop, chipW, chipGap, haDoors.get(hd).name, haDoors.get(hd).open);
+        }
+
+        if (showVisitorPanel) {
+            drawVisitorArchive(c, th, st, hits, pressedIdx, visitors, visitLen);
+        }
     }
 
-    private void drawSensorChip(Canvas c, WallpadTheme th, int idx, String name, boolean alert) {
-        int col = idx % 2, row = idx / 2;
-        int sl = 32 + col * 291, stY = 842 + row * 92, scW = 279, scH = 82;
+    private void drawSensorChip(Canvas c, WallpadTheme th, int idx, int cols, int startX, int startY, int scW, int gap, String name, boolean alert) {
+        int col = idx % cols, row = idx / cols;
+        int sl = startX + col * (scW + gap), stY = startY + row * 92, scH = 82;
         th.drawPill(c, sl, stY, sl + scW, stY + scH, alert ? th.bgCoral : th.bgPanel, 2, 2);
         th.fillPaint.setColor(alert ? th.accentCoral : th.accentEmerald);
         c.drawCircle(sl + 19f, stY + scH * 0.5f, 5f, th.fillPaint);
         th.strokePaint.setColor(th.ink); th.strokePaint.setStrokeWidth(2f);
         c.drawCircle(sl + 19f, stY + scH * 0.5f, 5f, th.strokePaint);
-        th.drawEllipsized(c, name, sl + 32f, th.centerBaseline(stY + scH * 0.5f, th.setupText(14f, th.textPrimary, true, false, Paint.Align.LEFT)), 146f, th.setupText(14f, th.textPrimary, true, false, Paint.Align.LEFT), false);
+        th.drawEllipsized(c, name, sl + 32f, th.centerBaseline(stY + scH * 0.5f, th.setupText(14f, th.textPrimary, true, false, Paint.Align.LEFT)), scW - 120f, th.setupText(14f, th.textPrimary, true, false, Paint.Align.LEFT), false);
         th.drawComicBadgeRight(c, sl + scW - 12, stY + scH / 2 - 12, alert ? "열림" : "정상", alert ? th.bgCoral : th.badgeBg, alert ? th.accentCoral : th.accentEmerald, false);
     }
 
@@ -983,7 +1199,9 @@ public final class WallpadTabRenderer {
         WallpadStateModel.WeatherFx fx = st.resolveWeatherFx(st.effTheme);
         JSONObject air = st.optObj(st.pamObj(), "airQuality");
         JSONObject gas = st.optObj(st.pamObj(), "gas");
-        boolean gasLocked = gas == null || gas.optBoolean("locked", true);
+        boolean hasGas = st.hasGasValve();
+        boolean gasLocked = !hasGas || gas.optBoolean("locked", true);
+        boolean hasAir = st.hasAirQuality();
         WallpadStateModel.DoorAlertInfo doors = st.getDoorAlertInfo();
         JSONObject ev = st.elevObj();
 
@@ -994,8 +1212,8 @@ public final class WallpadTabRenderer {
 
         int rightX = 1888;
         int co2 = air != null ? air.optInt("co2", 0) : 0;
-        if (co2 >= 1200) rightX = th.drawComicBadgeRight(c, rightX, 28, "환기 권장 · CO₂ " + co2, th.bgCoral, th.accentCoral, true) - 8;
-        if (!gasLocked) rightX = th.drawComicBadgeRight(c, rightX, 28, "가스밸브 열림", th.bgCoral, th.accentCoral, false) - 8;
+        if (hasAir && co2 >= 1200) rightX = th.drawComicBadgeRight(c, rightX, 28, "환기 권장 · CO₂ " + co2, th.bgCoral, th.accentCoral, true) - 8;
+        if (hasGas && !gasLocked) rightX = th.drawComicBadgeRight(c, rightX, 28, "가스밸브 열림", th.bgCoral, th.accentCoral, false) - 8;
         if (doors.anyHaDoorOpen) th.drawComicBadgeRight(c, rightX, 28, doors.firstOpenDoorName + " 열림", th.bgCoral, th.accentCoral, false);
 
         cal.setTimeInMillis(System.currentTimeMillis());
@@ -1012,10 +1230,18 @@ public final class WallpadTabRenderer {
         String hhmm = (hr < 10 ? "0" : "") + hr + ":" + (mn < 10 ? "0" : "") + mn;
         th.drawOutlinedClock(c, hhmm, 960f + dx, 338f + dy, 188f, Paint.Align.CENTER, 18f, 8f, 8f);
 
-        String inT = (air != null && air.has("temp")) ? WallpadStateModel.formatNum(air.optDouble("temp", 0)) : "--";
-        String inH = (air != null && air.has("humidity")) ? String.valueOf(air.optInt("humidity", 0)) : "--";
-        String evF = ev != null ? ev.optString("floorLabel", "--") : "--";
-        String metrics = w.label + "   |   실내 " + inT + "° · " + inH + "%   |   CO₂ " + co2 + "   |   E/V " + evF;
+        StringBuilder mSb = new StringBuilder(w.label);
+        if (hasAir) {
+            String inT = (air != null && air.has("temp")) ? WallpadStateModel.formatNum(air.optDouble("temp", 0)) : "--";
+            String inH = (air != null && air.has("humidity")) ? String.valueOf(air.optInt("humidity", 0)) : "--";
+            mSb.append("   |   실내 ").append(inT).append("° · ").append(inH).append("%");
+            if (co2 > 0) mSb.append("   |   CO₂ ").append(co2);
+        }
+        if (st.hasElevator()) {
+            String evF = ev != null ? ev.optString("floorLabel", "--") : "--";
+            mSb.append("   |   E/V ").append(evF);
+        }
+        String metrics = mSb.toString();
         Paint mP = th.setupText(14f, th.textPrimary, true, true, Paint.Align.CENTER);
         int mw = Math.min(1780, Math.round(mP.measureText(metrics)) + 44);
         th.drawBox(c, 960 - mw / 2, 1028, 960 + mw / 2, 1066, th.heroCaptionBg, 2, 3);

@@ -983,5 +983,33 @@ public class UniversalWallpadTest {
         MainActivity.ViewportLayout vp2560 = MainActivity.computeViewportLayout(2560, 1600);
         check(Math.abs(vp2560.scale - (2560f / 1920f)) < 0.001f && vp2560.offsetX == 0 && vp2560.offsetY == 80,
                 "2560x1600 must scale up proportionally with 80px vertical letterbox");
+
+        // Dynamic capability-driven Home card planner (zero unsupported cards)
+        List<String> fullLeft = com.sobamemil.wallpad.ui.WallpadStateModel.planHomeBottomLeftCards(
+                true, true, true, true, true, true, true);
+        check(fullLeft.size() == 2 && "elevator".equals(fullLeft.get(0)) && "safety_entry".equals(fullLeft.get(1)),
+                "Full Commax should show elevator + safety_entry");
+
+        List<String> noEvLeft = com.sobamemil.wallpad.ui.WallpadStateModel.planHomeBottomLeftCards(
+                true, false, true, false, true, true, true);
+        check(noEvLeft.size() == 1 && "safety_entry".equals(noEvLeft.get(0)),
+                "Commax without elevator/gas should expand safety_entry only");
+
+        List<String> tabletStandaloneLeft = com.sobamemil.wallpad.ui.WallpadStateModel.planHomeBottomLeftCards(
+                true, false, true, false, true, false, false);
+        check(tabletStandaloneLeft.size() == 1 && "forecast".equals(tabletStandaloneLeft.get(0)),
+                "Generic tablet without climate should fill bottom-left with live forecast");
+
+        List<String> commaxNoCurtainRight = com.sobamemil.wallpad.ui.WallpadStateModel.planHomeBottomRightCards(
+                true, false, false, true, true, false, false);
+        check(commaxNoCurtainRight.size() == 2
+                        && "indoor_air".equals(commaxNoCurtainRight.get(0))
+                        && "power_modes".equals(commaxNoCurtainRight.get(1)),
+                "Commax without curtains/appliances must reflow to 2 cards with no empty placeholder");
+
+        List<String> tabletStandaloneRight = com.sobamemil.wallpad.ui.WallpadStateModel.planHomeBottomRightCards(
+                false, false, false, false, false, false, true);
+        check(tabletStandaloneRight.size() == 1 && "outdoor_air".equals(tabletStandaloneRight.get(0)),
+                "Generic standalone tablet must fill bottom-right with live outdoor_air without duplicating forecast");
     }
 }

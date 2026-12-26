@@ -27,7 +27,6 @@ public final class WallpadModalRenderer {
     private static final int[] NIGHT_VALS = {40, 65, 85};
     private static final String[] SM_KEYS = {"dim_clock", "screen_off", "off"};
     private static final String[] SM_LBLS = {"초저휘도 시계", "화면 끄기", "끄기"};
-    private static final String[] S_NAMES = {"PAM · MQTT", "HA · 날씨", "엘리베이터", "앱 버전"};
     private static final String[] P_TITLES = {"현재 날씨", "실외 바람", "습도 · 구름", "자외선 지수", "대기질 등급", "실외 미세먼지"};
 
     private final SimpleDateFormat forecastDate = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
@@ -206,36 +205,56 @@ public final class WallpadModalRenderer {
         }
 
         th.drawBox(c, b2l, b3t, b2r, b3b, th.bgPanelAlt, 2, 0);
-        c.drawText("생활 알림 음성 안내", b2l + 16f, b3t + 26f, lp);
-        String voiceBadge = voiceOn ? ("ko-KR-InJoonNeural".equals(voiceProf) ? "인준 · 남성" : "선희 · 여성") : "꺼짐";
-        th.drawComicBadgeRight(c, b2r - 16, b3t + 10, voiceBadge, th.badgeBg, voiceOn ? th.accentEmerald : th.textPrimary, false);
-        th.drawComicButton(c, b2l + 16, b3t + 44, b2l + 170, b3t + 78, "음성 " + (voiceOn ? "ON" : "OFF"),
-                voiceOn ? th.bgSage : th.bgPanel, th.textPrimary, 13f, pressedIdx == hits.count, true);
-        hits.add(b2l + 16, b3t + 44, b2l + 170, b3t + 78, WallpadHitPool.KIND_VOICE_TOGGLE, null, null, 0, false, true, true);
-        th.drawComicButton(c, b2l + 178, b3t + 44, b2l + 332, b3t + 78, "야간무음 " + (quietNight ? "ON" : "OFF"),
-                quietNight ? th.bgOchre : th.bgPanel, quietNight ? th.ochreInk : th.textPrimary, 13f, pressedIdx == hits.count, true);
-        hits.add(b2l + 178, b3t + 44, b2l + 332, b3t + 78, WallpadHitPool.KIND_QUIET_TOGGLE, null, null, 0, false, true, true);
-        th.drawComicButton(c, b2l + 340, b3t + 44, b2r - 16, b3t + 78, "음성 테스트",
-                th.bgSky, th.textPrimary, 13f, pressedIdx == hits.count, true);
-        hits.add(b2l + 340, b3t + 44, b2r - 16, b3t + 78, WallpadHitPool.KIND_NAMED_ACT, "test-voice", null, 0, false, true, true);
+        if (st.hasVoiceAlerts()) {
+            c.drawText("생활 알림 음성 안내", b2l + 16f, b3t + 26f, lp);
+            String voiceBadge = voiceOn ? ("ko-KR-InJoonNeural".equals(voiceProf) ? "인준 · 남성" : "선희 · 여성") : "꺼짐";
+            th.drawComicBadgeRight(c, b2r - 16, b3t + 10, voiceBadge, th.badgeBg, voiceOn ? th.accentEmerald : th.textPrimary, false);
+            th.drawComicButton(c, b2l + 16, b3t + 44, b2l + 170, b3t + 78, "음성 " + (voiceOn ? "ON" : "OFF"),
+                    voiceOn ? th.bgSage : th.bgPanel, th.textPrimary, 13f, pressedIdx == hits.count, true);
+            hits.add(b2l + 16, b3t + 44, b2l + 170, b3t + 78, WallpadHitPool.KIND_VOICE_TOGGLE, null, null, 0, false, true, true);
+            th.drawComicButton(c, b2l + 178, b3t + 44, b2l + 332, b3t + 78, "야간무음 " + (quietNight ? "ON" : "OFF"),
+                    quietNight ? th.bgOchre : th.bgPanel, quietNight ? th.ochreInk : th.textPrimary, 13f, pressedIdx == hits.count, true);
+            hits.add(b2l + 178, b3t + 44, b2l + 332, b3t + 78, WallpadHitPool.KIND_QUIET_TOGGLE, null, null, 0, false, true, true);
+            th.drawComicButton(c, b2l + 340, b3t + 44, b2r - 16, b3t + 78, "음성 테스트",
+                    th.bgSky, th.textPrimary, 13f, pressedIdx == hits.count, true);
+            hits.add(b2l + 340, b3t + 44, b2r - 16, b3t + 78, WallpadHitPool.KIND_NAMED_ACT, "test-voice", null, 0, false, true, true);
 
-        boolean isSunHi = !"ko-KR-InJoonNeural".equals(voiceProf);
-        th.drawComicButton(c, b2l + 16, b3t + 86, b2l + 247, b3t + 120, "여성 (선희)",
-                isSunHi ? th.bgOchre : th.bgPanel, isSunHi ? th.ochreInk : th.textPrimary, 13f, pressedIdx == hits.count, true);
-        hits.add(b2l + 16, b3t + 86, b2l + 247, b3t + 120, WallpadHitPool.KIND_VOICE_PROFILE, "ko-KR-SunHiNeural", null, 0, false, true, true);
-        th.drawComicButton(c, b2l + 257, b3t + 86, b2r - 16, b3t + 120, "남성 (인준)",
-                !isSunHi ? th.bgOchre : th.bgPanel, !isSunHi ? th.ochreInk : th.textPrimary, 13f, pressedIdx == hits.count, true);
-        hits.add(b2l + 257, b3t + 86, b2r - 16, b3t + 120, WallpadHitPool.KIND_VOICE_PROFILE, "ko-KR-InJoonNeural", null, 0, false, true, true);
+            boolean isSunHi = !"ko-KR-InJoonNeural".equals(voiceProf);
+            th.drawComicButton(c, b2l + 16, b3t + 86, b2l + 247, b3t + 120, "여성 (선희)",
+                    isSunHi ? th.bgOchre : th.bgPanel, isSunHi ? th.ochreInk : th.textPrimary, 13f, pressedIdx == hits.count, true);
+            hits.add(b2l + 16, b3t + 86, b2l + 247, b3t + 120, WallpadHitPool.KIND_VOICE_PROFILE, "ko-KR-SunHiNeural", null, 0, false, true, true);
+            th.drawComicButton(c, b2l + 257, b3t + 86, b2r - 16, b3t + 120, "남성 (인준)",
+                    !isSunHi ? th.bgOchre : th.bgPanel, !isSunHi ? th.ochreInk : th.textPrimary, 13f, pressedIdx == hits.count, true);
+            hits.add(b2l + 257, b3t + 86, b2r - 16, b3t + 120, WallpadHitPool.KIND_VOICE_PROFILE, "ko-KR-InJoonNeural", null, 0, false, true, true);
 
-        // Phone Web Setup (QR & PIN intentionally hidden behind explicit button)
-        c.drawText("스마트폰 웹 설정 (Wi-Fi 전용)", b2l + 16f, b3t + 154f, lp);
-        th.drawComicBadgeRight(c, b2r - 16, b3t + 138, "PIN ••••••", th.badgeBg, th.textSecondary, true);
-        th.drawComicButton(c, b2l + 16, b3t + 174, b2l + 247, b3t + 208, "QR · PIN 보기",
-                th.bgOchre, th.ochreInk, 13f, pressedIdx == hits.count, true);
-        hits.add(b2l + 16, b3t + 174, b2l + 247, b3t + 208, WallpadHitPool.KIND_OPEN_QR_MODAL, null, null, 0, true, true, true);
-        th.drawComicButton(c, b2l + 257, b3t + 174, b2r - 16, b3t + 208, "PIN 재발급",
-                th.bgCoral, th.textPrimary, 13f, pressedIdx == hits.count, true);
-        hits.add(b2l + 257, b3t + 174, b2r - 16, b3t + 208, WallpadHitPool.KIND_PIN_REGEN, null, null, 0, false, true, true);
+            // Phone Web Setup (QR & PIN intentionally hidden behind explicit button)
+            c.drawText("스마트폰 웹 설정 (Wi-Fi 전용)", b2l + 16f, b3t + 154f, lp);
+            th.drawComicBadgeRight(c, b2r - 16, b3t + 138, "PIN ••••••", th.badgeBg, th.textSecondary, true);
+            th.drawComicButton(c, b2l + 16, b3t + 174, b2l + 247, b3t + 208, "QR · PIN 보기",
+                    th.bgOchre, th.ochreInk, 13f, pressedIdx == hits.count, true);
+            hits.add(b2l + 16, b3t + 174, b2l + 247, b3t + 208, WallpadHitPool.KIND_OPEN_QR_MODAL, null, null, 0, true, true, true);
+            th.drawComicButton(c, b2l + 257, b3t + 174, b2r - 16, b3t + 208, "PIN 재발급",
+                    th.bgCoral, th.textPrimary, 13f, pressedIdx == hits.count, true);
+            hits.add(b2l + 257, b3t + 174, b2r - 16, b3t + 208, WallpadHitPool.KIND_PIN_REGEN, null, null, 0, false, true, true);
+        } else {
+            // Standalone mode: hide HA-only voice alerts completely and give full card space to Web Setup
+            c.drawText("스마트폰 웹 설정 (Wi-Fi 전용)", b2l + 16f, b3t + 28f, lp);
+            th.drawComicBadgeRight(c, b2r - 16, b3t + 12, "PIN ••••••", th.badgeBg, th.textSecondary, true);
+            Paint descP = th.setupRegular(14f, th.textSecondary, false, Paint.Align.LEFT);
+            c.drawText("홈 Wi-Fi에 연결된 스마트폰으로 QR을 스캔해", b2l + 16f, b3t + 76f, descP);
+            c.drawText("기기 이름·날씨 지역·Home Assistant 연동을 설정합니다.", b2l + 16f, b3t + 100f, descP);
+            String webUrl = st.getSetupWebUrl();
+            th.drawBox(c, b2l + 16, b3t + 118, b2r - 16, b3t + 154, th.bgInset, 2, 0);
+            Paint urlP = th.setupText(14f, th.accentSky, true, true, Paint.Align.LEFT);
+            th.drawEllipsized(c, (webUrl == null || webUrl.isEmpty()) ? "Wi-Fi(wlan0) 연결 대기 중..." : webUrl,
+                    b2l + 28f, th.centerBaseline(b3t + 136f, urlP), (b2r - b2l) - 56f, urlP, false);
+            th.drawComicButton(c, b2l + 16, b3t + 168, b2l + 247, b3t + 208, "QR · PIN 보기",
+                    th.bgOchre, th.ochreInk, 14f, pressedIdx == hits.count, true);
+            hits.add(b2l + 16, b3t + 168, b2l + 247, b3t + 208, WallpadHitPool.KIND_OPEN_QR_MODAL, null, null, 0, true, true, true);
+            th.drawComicButton(c, b2l + 257, b3t + 168, b2r - 16, b3t + 208, "PIN 재발급",
+                    th.bgCoral, th.textPrimary, 14f, pressedIdx == hits.count, true);
+            hits.add(b2l + 257, b3t + 168, b2r - 16, b3t + 208, WallpadHitPool.KIND_PIN_REGEN, null, null, 0, false, true, true);
+        }
 
         drawSettingsUpdaterAndStatus(c, th, st, hits, pressedIdx, b1l, b2r, b3b + 14, mb - 22);
     }
@@ -282,33 +301,60 @@ public final class WallpadModalRenderer {
         boolean wOk = conn != null && conn.optBoolean("weatherOnline", false);
         boolean evOk = conn != null && conn.optBoolean("elevator", false);
 
-        String[] sVals = {
-                (pamOk ? "PAM 정상" : "PAM 대기") + " / " + (mqttOk ? "ON" : "OFF"),
-                (st.isStandaloneMode() ? "단독" : (haOk ? "연동" : "대기")) + " / " + (wOk ? "날씨 정상" : "대기"),
-                evOk ? "연동됨" : "미설정",
-                "v" + curVer
-        };
-        int[] sCols = {
-                pamOk ? th.accentEmerald : th.textSecondary,
-                (haOk || wOk) ? th.accentEmerald : th.textSecondary,
-                evOk ? th.accentEmerald : th.textSecondary,
-                th.textPrimary
-        };
-        int cw = 242;
-        for (int i = 0; i < 4; i++) {
-            int rl = left + 16 + i * (cw + 10), rr = rl + cw, rt = sTop + 42, rb = sTop + 76;
+        String[] dynNames = new String[4];
+        String[] dynVals = new String[4];
+        int[] dynCols = new int[4];
+        int pillCnt = 0;
+        if (st.hasNativeVendorHome()) {
+            dynNames[pillCnt] = st.hasMqttConfigured() ? "PAM · MQTT" : "월패드 PAM";
+            dynVals[pillCnt] = st.hasMqttConfigured()
+                    ? ((pamOk ? "정상" : "대기") + " / " + (mqttOk ? "ON" : "대기"))
+                    : (pamOk ? "연결됨" : "대기");
+            dynCols[pillCnt] = pamOk ? th.accentEmerald : th.textSecondary;
+            pillCnt++;
+        } else if (st.hasMqttConfigured()) {
+            dynNames[pillCnt] = "MQTT";
+            dynVals[pillCnt] = mqttOk ? "연결됨" : "대기";
+            dynCols[pillCnt] = mqttOk ? th.accentEmerald : th.textSecondary;
+            pillCnt++;
+        }
+        dynNames[pillCnt] = st.isStandaloneMode() ? "날씨" : "HA · 날씨";
+        dynVals[pillCnt] = st.isStandaloneMode()
+                ? (wOk ? "정상" : "대기")
+                : ((haOk ? "연동" : "대기") + " / " + (wOk ? "정상" : "대기"));
+        dynCols[pillCnt] = (haOk || wOk) ? th.accentEmerald : th.textSecondary;
+        pillCnt++;
+        if (st.hasElevator() && pillCnt < 3) {
+            dynNames[pillCnt] = "엘리베이터";
+            dynVals[pillCnt] = evOk ? "연동됨" : "대기";
+            dynCols[pillCnt] = evOk ? th.accentEmerald : th.textSecondary;
+            pillCnt++;
+        }
+        dynNames[pillCnt] = "앱 버전";
+        dynVals[pillCnt] = "v" + curVer;
+        dynCols[pillCnt] = th.textPrimary;
+        pillCnt++;
+
+        int pGap = 10;
+        int cw = ((right - left - 32) - pGap * (pillCnt - 1)) / pillCnt;
+        for (int i = 0; i < pillCnt; i++) {
+            int rl = left + 16 + i * (cw + pGap);
+            int rr = (i == pillCnt - 1) ? (right - 16) : (rl + cw);
+            int rt = sTop + 42, rb = sTop + 76;
             th.drawBox(c, rl, rt, rr, rb, th.bgPanel, 2, 0);
             Paint skP = th.setupText(12f, th.textMuted, false, false, Paint.Align.LEFT);
-            c.drawText(S_NAMES[i], rl + 10f, th.centerBaseline((rt + rb) * 0.5f, skP), skP);
-            Paint svP = th.setupText(12f, sCols[i], true, true, Paint.Align.RIGHT);
-            c.drawText(sVals[i], rr - 10f, th.centerBaseline((rt + rb) * 0.5f, svP), svP);
+            c.drawText(dynNames[i], rl + 10f, th.centerBaseline((rt + rb) * 0.5f, skP), skP);
+            Paint svP = th.setupText(12f, dynCols[i], true, true, Paint.Align.RIGHT);
+            c.drawText(dynVals[i], rr - 10f, th.centerBaseline((rt + rb) * 0.5f, svP), svP);
         }
         int aY = bottom - 50, aB = bottom - 14;
-        boolean remoteDoorOn = conn != null && conn.optBoolean("remoteDoorUnlockEnabled", false);
-        th.drawComicButton(c, right - 322, sTop + 8, right - 152, sTop + 36,
-                "원격 문열기: " + (remoteDoorOn ? "ON" : "OFF"),
-                remoteDoorOn ? th.bgCoral : th.bgPanel, th.textPrimary, 12f, pressedIdx == hits.count, true);
-        hits.add(right - 322, sTop + 8, right - 152, sTop + 36, WallpadHitPool.KIND_REMOTE_DOOR_TOGGLE, null, null, 0, false, true, true);
+        if (st.hasNativeVendorHome() && st.hasMqttConfigured()) {
+            boolean remoteDoorOn = conn != null && conn.optBoolean("remoteDoorUnlockEnabled", false);
+            th.drawComicButton(c, right - 322, sTop + 8, right - 152, sTop + 36,
+                    "원격 문열기: " + (remoteDoorOn ? "ON" : "OFF"),
+                    remoteDoorOn ? th.bgCoral : th.bgPanel, th.textPrimary, 12f, pressedIdx == hits.count, true);
+            hits.add(right - 322, sTop + 8, right - 152, sTop + 36, WallpadHitPool.KIND_REMOTE_DOOR_TOGGLE, null, null, 0, false, true, true);
+        }
         th.drawComicButton(c, right - 142, sTop + 8, right - 16, sTop + 36, "설정 초기화", th.bgCoral, th.textPrimary, 12f, pressedIdx == hits.count, true);
         hits.add(right - 142, sTop + 8, right - 16, sTop + 36, WallpadHitPool.KIND_FACTORY_RESET, null, null, 0, false, true, true);
         int infoTop = sTop + 86, infoBottom = aY - 12;
