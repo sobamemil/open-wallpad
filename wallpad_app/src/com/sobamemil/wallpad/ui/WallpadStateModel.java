@@ -990,9 +990,17 @@ public final class WallpadStateModel {
     }
 
     public float lunarPhaseFraction() {
-        long knownNewMoonMs = 1767312000000L;
+        return lunarPhaseFractionAt(System.currentTimeMillis());
+    }
+
+    /**
+     * Astronomical lunar phase fraction in [0.0, 1.0): 0.0 = New Moon, 0.5 = Full Moon.
+     * Uses Meeus reference New Moon 2000-01-06 18:14:00 UTC (947182440000 ms).
+     */
+    public static float lunarPhaseFractionAt(long epochMs) {
+        long knownNewMoonMs = 947182440000L;
         double synodicMs = 29.53058867 * 86400000.0;
-        double diff = ((System.currentTimeMillis() - knownNewMoonMs) % synodicMs + synodicMs) % synodicMs;
+        double diff = ((epochMs - knownNewMoonMs) % synodicMs + synodicMs) % synodicMs;
         return (float) (diff / synodicMs);
     }
 

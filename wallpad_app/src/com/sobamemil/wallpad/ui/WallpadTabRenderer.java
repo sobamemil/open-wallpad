@@ -10,6 +10,7 @@ import org.json.JSONObject;
 
 import java.util.Calendar;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Universal Ligne Claire tab renderer driven purely by Commax PAM capabilities,
@@ -485,9 +486,10 @@ public final class WallpadTabRenderer {
                     hits.add(mid + 5, btB - 54, cr - 18, btB - 18, WallpadHitPool.KIND_COVER, cv.entityId, "close_cover", 0, false, true, true);
                 }
             } else if ("appliance".equals(type) && !apps.isEmpty()) {
-                drawBakedPanelBg(c, art, th, cl, btY, cr, btB, th.bgPanel, "card_curtain.webp", NativeArtCache.VARIANT_DEFAULT, 3, 4);
                 WallpadStateModel.HaApplianceItem ap = apps.get(0);
-                th.drawComicTag(c, cl + 18, btY + 16, "스마트 기기", th.bgOchre, th.ochreInk);
+                drawBakedPanelBg(c, art, th, cl, btY, cr, btB, th.bgPanel, resolveApplianceCardAsset(ap),
+                        ap.active ? NativeArtCache.VARIANT_RUNNING : NativeArtCache.VARIANT_DEFAULT, 3, 4);
+                th.drawComicTag(c, cl + 18, btY + 16, ap.name, th.bgOchre, th.ochreInk);
                 String appTxt = ap.name + " · " + WallpadStateModel.localizeHaState(ap.state);
                 th.drawEllipsized(c, appTxt, cl + 18f, btY + 128f, innerW, th.setupText(15f, th.textPrimary, true, false, Paint.Align.LEFT), false);
                 if (ap.controllable) {
@@ -1138,45 +1140,111 @@ public final class WallpadTabRenderer {
             hits.add(1736, 99, 1888, 135, WallpadHitPool.KIND_NAMED_ACT, "open-outlets", null, 0, true, true, true);
         }
 
+        JSONObject eds = st.optObj(st.optObj(st.snapshot, "edsCctv"), "eds");
+        boolean hasEds = eds != null && eds.optBoolean("available", false);
+        int contentTop = 166;
+        int contentBottom = hasEds ? 906 : 1068;
+        int totalW = 1896; // 12 .. 1908
+        int totalH = contentBottom - contentTop;
+        int gap = 16;
+
         if (!apps.isEmpty()) {
             int maxApps = Math.min(6, apps.size());
-            int aw = 621, ah = maxApps <= 3 ? 510 : 286, gap = 16;
+            int rows = maxApps <= 3 ? 1 : 2;
+            int row1Cols = maxApps <= 3 ? maxApps : (maxApps == 4 ? 2 : 3);
+            int row2Cols = maxApps - row1Cols;
+            int rowH = (totalH - gap * (rows - 1)) / rows;
+
             for (int i = 0; i < maxApps; i++) {
                 WallpadStateModel.HaApplianceItem ap = apps.get(i);
-                int col = i % 3, row = i / 3;
-                int al = 12 + col * (aw + gap), at = 166 + row * (ah + gap), ar = al + aw, ab = at + ah;
-                drawBakedPanelBg(c, art, th, al, at, ar, ab, ap.active ? th.bgSky : th.bgPanel, "card_power_house.webp",
+                int row = i < row1Cols ? 0 : 1;
+                int col = row == 0 ? i : (i - row1Cols);
+                int colsInRow = row == 0 ? row1Cols : Math.max(1, row2Cols);
+                int aw = (totalW - gap * (colsInRow - 1)) / colsInRow;
+                int al = 12 + col * (aw + gap);
+                int ar = (col == colsInRow - 1) ? 1908 : (al + aw);
+                int at = contentTop + row * (rowH + gap);
+                int ab = (row == rows - 1) ? contentBottom : (at + rowH);
+                int ah = ab - at;
+
+                String cardAsset = resolveApplianceCardAsset(ap);
+                drawBakedPanelBg(c, art, th, al, at, ar, ab, ap.active ? th.bgSky : th.bgPanel, cardAsset,
                         ap.active ? NativeArtCache.VARIANT_RUNNING : NativeArtCache.VARIANT_DEFAULT, 3, 4);
                 th.drawComicTag(c, al + 22, at + 20, ap.name, ap.active ? th.bgOchre : th.bgPanelAlt, th.textPrimary);
-                th.drawComicBadgeRight(c, ar - 22, at + 20, ap.domain, th.badgeBg, th.textMuted, false);
-                c.drawText(WallpadStateModel.localizeHaState(ap.state), al + 22f, at + ah * 0.52f, th.setupText(36f, th.textPrimary, true, true, Paint.Align.LEFT));
+                String statusBadge = WallpadStateModel.localizeHaState(ap.state);
+                th.drawComicBadgeRight(c, ar - 22, at + 20, statusBadge,
+                        ap.active ? th.bgOchre : th.badgeBg, ap.active ? th.ochreInk : th.textSecondary, false);
+
+                float stateY = Math.round(at + ah * 0.48f);
+                c.drawText(statusBadge, al + 24f, stateY, th.setupText(ah >= 420 ? 40f : 32f, th.textPrimary, true, true, Paint.Align.LEFT));
                 if (ap.batteryLevel >= 0) {
-                    int barY = Math.round(at + ah * 0.62f);
-                    th.drawTrackBar(c, al + 22, barY, ar - 22, barY + 12, ap.batteryLevel, WallpadTheme.TRACK_EMERALD);
+                    int barY = Math.round(at + ah * 0.58f);
+                    th.drawTrackBar(c, al + 24, barY, ar - 24, barY + 12, ap.batteryLevel, WallpadTheme.TRACK_EMERALD);
+                    c.drawText("배터리 " + ap.batteryLevel + "%", al + 24f, barY + 34f,
+                            th.setupText(14f, th.textSecondary, true, true, Paint.Align.LEFT));
                 }
                 if (ap.controllable) {
-                    String btnTxt = "vacuum".equals(ap.domain) ? (ap.active ? "복귀" : "청소 시작") : ("전원 " + (ap.active ? "ON" : "OFF"));
-                    th.drawComicButton(c, al + 22, ab - 60, ar - 22, ab - 20, btnTxt,
-                            ap.active ? th.bgSky : th.bgPanel, th.textPrimary, 14f, pressedIdx == hits.count, false);
-                    hits.add(al + 22, ab - 60, ar - 22, ab - 20, WallpadHitPool.KIND_HA_APPLIANCE_TOGGLE, ap.entityId, ap.domain, i, false, true, false);
+                    String btnTxt = "vacuum".equals(ap.domain) ? (ap.active ? "충전 복귀" : "청소 시작") : ("전원 " + (ap.active ? "끄기" : "켜기"));
+                    th.drawComicButton(c, al + 22, ab - 64, ar - 22, ab - 20, btnTxt,
+                            ap.active ? th.bgOchre : th.bgPanel, ap.active ? th.ochreInk : th.textPrimary, 15f, pressedIdx == hits.count, false);
+                    hits.add(al + 22, ab - 64, ar - 22, ab - 20, WallpadHitPool.KIND_HA_APPLIANCE_TOGGLE, ap.entityId, ap.domain, i, false, true, false);
                 }
             }
-            JSONObject eds = st.optObj(st.optObj(st.snapshot, "edsCctv"), "eds");
-            if (eds != null && eds.optBoolean("available", false)) {
+            if (hasEds) {
                 drawEdsSummaryBar(c, th, eds, 12, 920, 1908, 1068);
             }
         } else if (!outlets.isEmpty()) {
-            int ow = 462, oh = 160, og = 16;
-            for (int o = 0; o < outlets.size() && o < 12; o++) {
+            int count = Math.min(12, outlets.size());
+            int cols = count <= 2 ? count : (count <= 4 ? 2 : (count <= 6 ? 3 : 4));
+            int rows = (count + cols - 1) / cols;
+            int ow = (totalW - gap * (cols - 1)) / cols;
+            int oh = Math.min(260, (totalH - gap * (rows - 1)) / rows);
+            for (int o = 0; o < count; o++) {
                 WallpadStateModel.OutletItem out = outlets.get(o);
-                int ol = 12 + (o % 4) * (ow + og), ot = 166 + (o / 4) * (oh + og);
-                th.drawBox(c, ol, ot, ol + ow, ot + oh, out.on ? th.bgSky : th.bgPanel, 3, 3);
+                int col = o % cols, row = o / cols;
+                int ol = 12 + col * (ow + gap), ot = contentTop + row * (oh + gap);
+                int or = (col == cols - 1) ? 1908 : (ol + ow);
+                th.drawBox(c, ol, ot, or, ot + oh, out.on ? th.bgSky : th.bgPanel, 3, 3);
                 c.drawText(out.name, ol + 18f, ot + 44f, th.setupText(18f, th.textPrimary, true, false, Paint.Align.LEFT));
                 c.drawText(WallpadStateModel.formatNum(out.watts) + " W", ol + 18f, ot + 104f, th.setupText(32f, th.textPrimary, true, true, Paint.Align.LEFT));
-                th.drawComicBadgeRight(c, ol + ow - 18, ot + 22, out.on ? "ON" : "OFF", out.on ? th.bgOchre : th.badgeBg, th.textPrimary, false);
-                hits.add(ol, ot, ol + ow, ot + oh, WallpadHitPool.KIND_OUTLET, null, null, o, false, true, true);
+                th.drawComicBadgeRight(c, or - 18, ot + 22, out.on ? "ON" : "OFF", out.on ? th.bgOchre : th.badgeBg, th.textPrimary, false);
+                hits.add(ol, ot, or, ot + oh, WallpadHitPool.KIND_OUTLET, null, null, o, false, true, true);
+            }
+            if (hasEds) {
+                drawEdsSummaryBar(c, th, eds, 12, 920, 1908, 1068);
             }
         }
+    }
+
+    public static String resolveApplianceCardAsset(WallpadStateModel.HaApplianceItem ap) {
+        if (ap == null) return "card_power_house.webp";
+        String dom = ap.domain != null ? ap.domain.toLowerCase(Locale.US) : "";
+        String eid = ap.entityId != null ? ap.entityId.toLowerCase(Locale.US) : "";
+        String name = ap.name != null ? ap.name.toLowerCase(Locale.US) : "";
+        String combined = eid + " " + name;
+        if ("vacuum".equals(dom) || combined.contains("vacuum") || combined.contains("roborock")
+                || combined.contains("dreame") || combined.contains("청소") || combined.contains("로청")) {
+            return "card_vacuum.webp";
+        }
+        if (combined.contains("음식물") || combined.contains("처리기") || combined.contains("disposer") || combined.contains("food_waste")) {
+            return "card_disposer.webp";
+        }
+        if (combined.contains("건조") || combined.contains("dryer")) {
+            return "card_dryer.webp";
+        }
+        if (combined.contains("세탁") || combined.contains("washer") || combined.contains("washing") || combined.contains("laundry_machine")) {
+            return "card_washer.webp";
+        }
+        if (combined.contains("냉장") || combined.contains("김치") || combined.contains("fridge") || combined.contains("refrigerator")) {
+            return "card_fridge.webp";
+        }
+        if (combined.contains("매트") || combined.contains("침대") || combined.contains("bed_mat") || combined.contains("electric_mat")) {
+            return "card_bed_mat.webp";
+        }
+        if (combined.contains("청정") || combined.contains("환기") || combined.contains("purifier") || combined.contains("air_cleaner")) {
+            return "card_ventilation.webp";
+        }
+        return "card_power_house.webp";
     }
 
     private void drawEdsSummaryBar(Canvas c, WallpadTheme th, JSONObject eds, int l, int t, int r, int b) {

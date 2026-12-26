@@ -1274,27 +1274,43 @@ public class WeatherSceneGlView extends GLSurfaceView implements GLSurfaceView.R
         p.setColor(Color.argb(217, 20, 30, 54));
         c.drawCircle(28f * scale, 28f * scale, 18f * scale, p);
 
-        // Crescent / gibbous sunlit limb matching SVG lunarPhaseSvg
+        // Crescent / gibbous / full sunlit limb
         float illum = (1f - (float) Math.cos(phase * 2.0 * Math.PI)) * 0.5f;
-        float rx = Math.max(1f, Math.abs((float) Math.cos(phase * 2.0 * Math.PI)) * 18f);
-        RectF circleOval = new RectF((28f - 18f) * scale, (28f - 18f) * scale, (28f + 18f) * scale, (28f + 18f) * scale);
-        RectF innerOval = new RectF((28f - rx) * scale, (28f - 18f) * scale, (28f + rx) * scale, (28f + 18f) * scale);
-        Path lit = new Path();
-        if (phase <= 0.5f) {
-            lit.arcTo(circleOval, -90f, 180f, true);
-            lit.arcTo(innerOval, 90f, (phase < 0.25f) ? -180f : 180f, false);
+        if (illum >= 0.96f) {
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0xFFFFF4C2);
+            c.drawCircle(28f * scale, 28f * scale, 18f * scale, p);
+            p.setStyle(Paint.Style.STROKE);
+            p.setColor(0xFF1C1917);
+            p.setStrokeWidth(2.2f * scale);
+            c.drawCircle(28f * scale, 28f * scale, 18f * scale, p);
+        } else if (illum <= 0.04f) {
+            p.setStyle(Paint.Style.STROKE);
+            p.setColor(0xFF1C1917);
+            p.setStrokeWidth(2.2f * scale);
+            c.drawCircle(28f * scale, 28f * scale, 18f * scale, p);
         } else {
-            lit.arcTo(circleOval, 90f, 180f, true);
-            lit.arcTo(innerOval, -90f, (phase < 0.75f) ? 180f : -180f, false);
+            float rx = Math.max(1f, Math.abs((float) Math.cos(phase * 2.0 * Math.PI)) * 18f);
+            RectF circleOval = new RectF((28f - 18f) * scale, (28f - 18f) * scale, (28f + 18f) * scale, (28f + 18f) * scale);
+            RectF innerOval = new RectF((28f - rx) * scale, (28f - 18f) * scale, (28f + rx) * scale, (28f + 18f) * scale);
+            Path lit = new Path();
+            if (phase <= 0.5f) {
+                lit.arcTo(circleOval, -90f, 180f, true);
+                lit.arcTo(innerOval, 90f, (phase < 0.25f) ? -180f : 180f, false);
+            } else {
+                lit.arcTo(circleOval, 90f, 180f, true);
+                lit.arcTo(innerOval, -90f, (phase < 0.75f) ? 180f : -180f, false);
+            }
+            lit.close();
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0xFFFFF4C2);
+            c.drawPath(lit, p);
+            p.setStyle(Paint.Style.STROKE);
+            p.setColor(0xFF1C1917);
+            p.setStrokeWidth(2.2f * scale);
+            c.drawPath(lit, p);
+            c.drawCircle(28f * scale, 28f * scale, 18f * scale, p);
         }
-        lit.close();
-        p.setColor(0xFFFFF4C2);
-        c.drawPath(lit, p);
-        p.setStyle(Paint.Style.STROKE);
-        p.setColor(0xFF1C1917);
-        p.setStrokeWidth(2.2f * scale);
-        c.drawPath(lit, p);
-        c.drawCircle(28f * scale, 28f * scale, 18f * scale, p);
 
         if (illum > 0.35f) {
             p.setStyle(Paint.Style.FILL);

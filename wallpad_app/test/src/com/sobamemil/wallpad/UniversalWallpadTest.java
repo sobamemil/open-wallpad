@@ -173,6 +173,23 @@ public class UniversalWallpadTest {
                 "English Korean city fallback maps cleanly to Korean label");
         check("현재 위치".equals(OpenMeteoWeatherClient.nearestCityLabel(40.0, 20.0, "Home")),
                 "Unknown location falls back to current location label");
+        // Verify lunar phase reference (2026-12-24 01:28 UTC Full Moon ~= 0.50; 2000-01-06 18:14 UTC New Moon == 0.00)
+        float newMoon = com.sobamemil.wallpad.ui.WallpadStateModel.lunarPhaseFractionAt(947182440000L);
+        float fullMoonDec2026 = com.sobamemil.wallpad.ui.WallpadStateModel.lunarPhaseFractionAt(1798075680000L);
+        check(newMoon < 0.01f, "Reference new moon must be near 0.0: " + newMoon);
+        check(Math.abs(fullMoonDec2026 - 0.50f) < 0.03f, "Dec 24 2026 full moon must be near 0.50: " + fullMoonDec2026);
+        com.sobamemil.wallpad.ui.WallpadStateModel.HaApplianceItem vac = new com.sobamemil.wallpad.ui.WallpadStateModel.HaApplianceItem();
+        vac.domain = "vacuum"; vac.entityId = "vacuum.x60_master"; vac.name = "로봇청소기";
+        check("card_vacuum.webp".equals(com.sobamemil.wallpad.ui.WallpadTabRenderer.resolveApplianceCardAsset(vac)), "Vacuum art match");
+        com.sobamemil.wallpad.ui.WallpadStateModel.HaApplianceItem wash = new com.sobamemil.wallpad.ui.WallpadStateModel.HaApplianceItem();
+        wash.domain = "switch"; wash.entityId = "switch.laundry_machine"; wash.name = "세탁기";
+        check("card_washer.webp".equals(com.sobamemil.wallpad.ui.WallpadTabRenderer.resolveApplianceCardAsset(wash)), "Washer art match");
+        com.sobamemil.wallpad.ui.WallpadStateModel.HaApplianceItem dry = new com.sobamemil.wallpad.ui.WallpadStateModel.HaApplianceItem();
+        dry.domain = "switch"; dry.entityId = "switch.samsung_dryer"; dry.name = "건조기";
+        check("card_dryer.webp".equals(com.sobamemil.wallpad.ui.WallpadTabRenderer.resolveApplianceCardAsset(dry)), "Dryer art match");
+        com.sobamemil.wallpad.ui.WallpadStateModel.HaApplianceItem disp = new com.sobamemil.wallpad.ui.WallpadStateModel.HaApplianceItem();
+        disp.domain = "switch"; disp.entityId = "switch.food_waste_disposer"; disp.name = "음식물처리기";
+        check("card_disposer.webp".equals(com.sobamemil.wallpad.ui.WallpadTabRenderer.resolveApplianceCardAsset(disp)), "Disposer art match");
     }
 
     private static PamManager.DeviceState makeDev(String uuid, String devType, int num, String nick) {
