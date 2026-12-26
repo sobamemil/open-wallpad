@@ -316,6 +316,60 @@ public final class CrashReporter {
         return res;
     }
 
+    public static String buildDiagnosticsSentryEnvelope(JSONObject diag, String appVersion) {
+        String ver = (appVersion == null || appVersion.trim().isEmpty()) ? "1.0.0" : appVersion.trim();
+        String eventId = UUID.randomUUID().toString().replace("-", "").toLowerCase(Locale.US);
+        long tsMs = System.currentTimeMillis();
+        SimpleDateFormat iso = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US);
+        iso.setTimeZone(TimeZone.getTimeZone("UTC"));
+        JSONObject envHdr = new JSONObject(), itemHdr = new JSONObject(), ev = new JSONObject();
+        try {
+            JSONObject sdk = new JSONObject().put("name", "open-wallpad").put("version", ver);
+            envHdr.put("event_id", eventId).put("sent_at", iso.format(new Date(tsMs))).put("sdk", sdk);
+            itemHdr.put("type", "event").put("content_type", "application/json");
+            String driverId = diag != null ? redactCrashText(diag.optString("driverId", "generic")) : "generic";
+            String model = diag != null ? redactCrashText(diag.optString("model", "")) : "";
+            String manufacturer = diag != null ? redactCrashText(diag.optString("manufacturer", "")) : "";
+            String mode = diag != null ? redactCrashText(diag.optString("mode", "standalone")) : "standalone";
+            int sdkInt = diag != null ? diag.optInt("androidSdk", 0) : 0;
+            String title = "Diagnostics: " + driverId + (model.isEmpty() ? "" : (" (" + model + ")"));
+            JSONObject tags = new JSONObject()
+                    .put("kind", "diagnostics")
+                    .put("driverId", driverId)
+                    .put("mode", mode)
+                    .put("androidSdk", String.valueOf(sdkInt));
+            JSONObject device = new JSONObject()
+                    .put("manufacturer", manufacturer)
+                    .put("model", model);
+            JSONObject extra = new JSONObject()
+                    .put("diagnosticsJson", redactCrashText(diag != null ? diag.toString() : "{}"));
+            ev.put("event_id", eventId).put("timestamp", tsMs / 1000.0).put("platform", "java").put("level", "info")
+                    .put("release", "open-wallpad@" + ver).put("sdk", sdk)
+                    .put("message", new JSONObject().put("formatted", title))
+                    .put("tags", tags)
+                    .put("contexts", new JSONObject().put("device", device))
+                    .put("extra", extra);
+        } catch (Exception ignored) {}
+        return envHdr.toString() + "\n" + itemHdr.toString() + "\n" + ev.toString();
+    }
+
+    public static SendResult sendDiagnosticsSync(Context ctx, Config cfg, JSONObject diag) {
+        if (diag == null) return new SendResult(false, "진단 정보를 생성할 수 없습니다.");
+        String endpoint = cfg != null ? safe(cfg.getCrashReportEndpoint()).trim() : "";
+        if (endpoint.isEmpty()) return new SendResult(false, ERR_NO_ENDPOINT);
+        String ver = resolveAppVersion(ctx);
+        SentryDsn dsn = parseSentryDsn(endpoint, ver);
+        SendResult res;
+        if (dsn != null) {
+            res = postHttps(dsn.endpointUrl, "application/x-sentry-envelope", dsn.authHeader, buildDiagnosticsSentryEnvelope(diag, ver));
+        } else if (NetworkGuard.isAllowedHttpsUrl(endpoint)) {
+            res = postHttps(endpoint, "application/json; charset=utf-8", null, redactCrashText(diag.toString()));
+        } else {
+            return new SendResult(false, "진단 정보 전송 주소 형식이 올바르지 않습니다 (HTTPS 필수).");
+        }
+        return res.ok ? new SendResult(true, "진단 정보를 개발자에게 전송했습니다. 감사합니다.") : res;
+    }
+
     private static SendResult postHttps(String urlStr, String contentType, String sentryAuth, String body) {
         HttpURLConnection conn = null;
         try {

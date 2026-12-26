@@ -36,7 +36,13 @@ public class CrashReporterTest {
         test("buildSentryEnvelope emits valid 3-line envelope with redacted exception", new TestBody() {
             @Override public void run() throws Exception { testBuildSentryEnvelope(); }
         });
-        test("LocalConfigServer /api/crash routes enforce auth (401 unauth, 200 auth)", new TestBody() {
+        test("buildDiagnosticsSentryEnvelope emits valid 3-line info envelope with redacted diagnostics", new TestBody() {
+            @Override public void run() throws Exception { testBuildDiagnosticsSentryEnvelope(); }
+        });
+        test("Config default crash report endpoint parses as valid Sentry DSN and respects overrides", new TestBody() {
+            @Override public void run() throws Exception { testDefaultCrashReportEndpoint(); }
+        });
+        test("LocalConfigServer /api/crash and /api/diagnostics/send routes enforce auth (401 unauth, 200 auth)", new TestBody() {
             @Override public void run() throws Exception { testCrashApiRoutes(); }
         });
         System.out.println("CrashReporterTest run: " + (passed + failed) + ", passed: " + passed + ", failed: " + failed);
@@ -156,6 +162,45 @@ public class CrashReporterTest {
                 "Event breadcrumbs must include entries");
     }
 
+    private static void testBuildDiagnosticsSentryEnvelope() {
+        JSONObject diag = new JSONObject()
+                .put("driverId", "commax")
+                .put("manufacturer", "Commax")
+                .put("model", "CAP-1400YX")
+                .put("mode", "standalone")
+                .put("androidSdk", 25)
+                .put("note", "host=192.168.1.10 pin=259494 101동 1203호");
+        String env = CrashReporter.buildDiagnosticsSentryEnvelope(diag, "1.0.3");
+        String[] lines = env.split("\n");
+        check(lines.length == 3, "Diagnostics envelope must have 3 lines");
+        JSONObject header = new JSONObject(lines[0]);
+        JSONObject itemHdr = new JSONObject(lines[1]);
+        JSONObject event = new JSONObject(lines[2]);
+        check(header.optString("event_id").matches("^[0-9a-f]{32}$"), "Diagnostics event_id must be 32 hex");
+        check("event".equals(itemHdr.optString("type")), "Diagnostics item type must be event");
+        check("info".equals(event.optString("level")), "Diagnostics level must be info");
+        check("diagnostics".equals(event.optJSONObject("tags").optString("kind")), "Diagnostics tag kind mismatch");
+        check("commax".equals(event.optJSONObject("tags").optString("driverId")), "Diagnostics driverId mismatch");
+        String diagJson = event.optJSONObject("extra").optString("diagnosticsJson");
+        check(!diagJson.contains("192.168.1.10") && !diagJson.contains("259494") && !diagJson.contains("101동 1203호"),
+                "Diagnostics payload must redact PII: " + diagJson);
+    }
+
+    private static void testDefaultCrashReportEndpoint() {
+        CrashReporter.SentryDsn dsn = CrashReporter.parseSentryDsn(Config.DEFAULT_CRASH_REPORT_ENDPOINT, "1.0.3");
+        check(dsn != null, "Default crash report endpoint must be a valid HTTPS Sentry DSN");
+        check(Config.DEFAULT_CRASH_REPORT_ENDPOINT.equals(Config.resolveCrashReportEndpoint(false, "", "")),
+                "Unset pref and asset should resolve to default DSN");
+        check("".equals(Config.resolveCrashReportEndpoint(true, "", "")),
+                "Explicitly cleared pref must disable crash endpoint");
+        check("https://custom.example.com/hook".equals(
+                Config.resolveCrashReportEndpoint(false, "", "https://custom.example.com/hook")),
+                "Valid asset endpoint overrides default DSN");
+        check("https://override.example.com/hook".equals(
+                Config.resolveCrashReportEndpoint(true, "https://override.example.com/hook", "https://custom.example.com/hook")),
+                "Explicit user pref overrides asset endpoint");
+    }
+
     private static void testCrashApiRoutes() throws Exception {
         final boolean[] cleared = new boolean[] { false };
         LocalConfigServer.HostAdapter host = new LocalConfigServer.HostAdapter() {
@@ -171,6 +216,9 @@ public class CrashReporterTest {
             @Override public String getAppVersion() { return "1.0.0"; }
             @Override public String resetToDefaults() { return "246813"; }
             @Override public JSONObject getDiagnosticsJson() { return new JSONObject(); }
+            @Override public JSONObject sendDiagnosticsReport() {
+                return new JSONObject().put("ok", true).put("message", "진단 정보를 개발자에게 전송했습니다. 감사합니다.");
+            }
             @Override public JSONObject getCrashReportJson() {
                 return new JSONObject()
                         .put("ok", true)
@@ -204,6 +252,8 @@ public class CrashReporterTest {
                     "Unauthenticated POST /api/crash/send must return 401");
             check(sendHttp(port, "POST", "/api/crash/clear", "{}", null).code == 401,
                     "Unauthenticated POST /api/crash/clear must return 401");
+            check(sendHttp(port, "POST", "/api/diagnostics/send", "{}", null).code == 401,
+                    "Unauthenticated POST /api/diagnostics/send must return 401");
 
             HttpResp auth = sendHttp(port, "POST", "/api/auth", "{\"pin\":\"482917\"}", null);
             check(auth.code == 200, "PIN auth succeeds");
@@ -221,6 +271,9 @@ public class CrashReporterTest {
                     "POST /api/crash/send returns clean no-endpoint message");
             HttpResp clear = sendHttp(port, "POST", "/api/crash/clear", "{}", "Cookie: " + cookie);
             check(clear.code == 200 && cleared[0], "POST /api/crash/clear clears report");
+            HttpResp sendDiag = sendHttp(port, "POST", "/api/diagnostics/send", "{}", "Cookie: " + cookie);
+            check(sendDiag.code == 200 && sendDiag.body.contains("\"ok\":true"),
+                    "POST /api/diagnostics/send succeeds when authenticated: " + sendDiag.body);
         } finally {
             srv.stop();
         }

@@ -789,7 +789,7 @@ public final class WallpadTabRenderer {
                                        int l, int t, int r, int b,
                                        List<WallpadStateModel.AirconItem> aircons, List<WallpadStateModel.HaClimateItem> haClimates) {
         th.drawBox(c, l, t, r, b, th.bgPanel, 3, 4);
-        th.drawComicTag(c, l + 20, t + 20, !aircons.isEmpty() ? "시스템 에어컨 · 보조 냉난방" : "HA 냉난방 · 온수매트", th.bgSky, th.textPrimary);
+        th.drawComicTag(c, l + 20, t + 20, !aircons.isEmpty() ? "시스템 에어컨 · 보조 냉난방" : "HA 냉난방", th.bgSky, th.textPrimary);
         int total = Math.min(4, aircons.size() + haClimates.size());
         int gap = 12;
         int cols = total <= 1 ? 1 : 2;

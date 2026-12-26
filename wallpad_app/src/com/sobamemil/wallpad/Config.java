@@ -70,6 +70,8 @@ public class Config {
     public static final boolean FEATURE_THEME_PACKS = false;
     public static final String DEFAULT_THEME_PACK = "ligne_claire";
     public static final String DEFAULT_GITHUB_REPO = "sobamemil/open-wallpad";
+    public static final String DEFAULT_CRASH_REPORT_ENDPOINT =
+            "https://5186809d0d298b276936b70668908b11@o4512666579304448.ingest.us.sentry.io/4512666585989120";
 
     public interface ReloadListener {
         void onConfigReloaded();
@@ -106,7 +108,7 @@ public class Config {
     private volatile long resolvedWeatherAtMs = 0L;
     private volatile String githubRepo = DEFAULT_GITHUB_REPO;
     private volatile boolean autoUpdateEnabled = false;
-    private volatile String crashReportEndpoint = "";
+    private volatile String crashReportEndpoint = DEFAULT_CRASH_REPORT_ENDPOINT;
     private volatile boolean remoteDoorUnlockEnabled = false;
     private volatile DeviceCustomization customization = DeviceCustomization.empty();
 
@@ -212,8 +214,10 @@ public class Config {
         this.autoUpdateEnabled = prefs.contains(KEY_AUTO_UPDATE)
                 ? prefs.getBoolean(KEY_AUTO_UPDATE, false)
                 : assetDefaults.optBoolean("autoUpdateEnabled", false);
-        String rawCrashEp = prefStr(KEY_CRASH_REPORT_ENDPOINT, assetDefaults.optString("crashReportEndpoint", "")).trim();
-        this.crashReportEndpoint = CrashReporter.isValidCrashEndpoint(rawCrashEp) ? rawCrashEp : "";
+        this.crashReportEndpoint = resolveCrashReportEndpoint(
+                prefs.contains(KEY_CRASH_REPORT_ENDPOINT),
+                prefs.getString(KEY_CRASH_REPORT_ENDPOINT, ""),
+                assetDefaults.optString("crashReportEndpoint", ""));
         this.remoteDoorUnlockEnabled = prefs.contains(KEY_REMOTE_DOOR_UNLOCK_ENABLED)
                 ? prefs.getBoolean(KEY_REMOTE_DOOR_UNLOCK_ENABLED, false)
                 : assetDefaults.optBoolean("remoteDoorUnlockEnabled", false);
@@ -1025,6 +1029,18 @@ public class Config {
         }
         String assetRepo = sanitizeGithubRepo(assetVal);
         return assetRepo.isEmpty() ? DEFAULT_GITHUB_REPO : assetRepo;
+    }
+
+    static String resolveCrashReportEndpoint(boolean hasPref, String prefVal, String assetVal) {
+        if (hasPref) {
+            String p = prefVal == null ? "" : prefVal.trim();
+            return CrashReporter.isValidCrashEndpoint(p) ? p : "";
+        }
+        String a = assetVal == null ? "" : assetVal.trim();
+        if (!a.isEmpty() && CrashReporter.isValidCrashEndpoint(a)) {
+            return a;
+        }
+        return DEFAULT_CRASH_REPORT_ENDPOINT;
     }
 
     private static String sanitizeGithubRepo(String raw) {

@@ -564,6 +564,7 @@ class LocalConfigServer {
         String getAppVersion();
         String resetToDefaults();
         JSONObject getDiagnosticsJson();
+        JSONObject sendDiagnosticsReport();
         JSONObject getCrashReportJson();
         JSONObject sendCrashReport();
         void clearCrashReport();
@@ -610,6 +611,9 @@ class CrashReporter {
         if (cb != null) cb.onComplete(false, "no endpoint");
     }
     static SendResult sendReportSync(Context context, Config config, boolean clearPendingAlways) {
+        return new SendResult(false, "no endpoint");
+    }
+    static SendResult sendDiagnosticsSync(Context context, Config config, JSONObject diag) {
         return new SendResult(false, "no endpoint");
     }
 }

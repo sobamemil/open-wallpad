@@ -348,6 +348,16 @@ public class WallpadBridgeService extends Service {
         return res;
     }
 
+    private JSONObject sendDiagnosticsReportSync() {
+        CrashReporter.SendResult r = CrashReporter.sendDiagnosticsSync(this, config, buildDiagnosticsJson());
+        JSONObject res = new JSONObject();
+        try {
+            res.put("ok", r.ok);
+            res.put("message", r.message);
+        } catch (Exception ignored) {}
+        return res;
+    }
+
     public JSONObject buildDiagnosticsJson() {
         JSONObject d = new JSONObject();
         try {
@@ -567,6 +577,7 @@ public class WallpadBridgeService extends Service {
             @Override public String getAppVersion() { return appUpdater.getCurrentVersion(); }
             @Override public String resetToDefaults() { return WallpadBridgeService.this.resetConfigToDefaults(); }
             @Override public JSONObject getDiagnosticsJson() { return WallpadBridgeService.this.buildDiagnosticsJson(); }
+            @Override public JSONObject sendDiagnosticsReport() { return WallpadBridgeService.this.sendDiagnosticsReportSync(); }
             @Override public JSONObject getCrashReportJson() { return WallpadBridgeService.this.buildCrashApiJson(); }
             @Override public JSONObject sendCrashReport() { return WallpadBridgeService.this.sendCrashReportSync(); }
             @Override public void clearCrashReport() {

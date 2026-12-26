@@ -57,6 +57,7 @@ public class LocalConfigServer {
         String getAppVersion();
         String resetToDefaults();
         JSONObject getDiagnosticsJson();
+        default JSONObject sendDiagnosticsReport() { return LocalHttpCodec.errorJson("전송 미지원"); }
         JSONObject getCrashReportJson();
         JSONObject sendCrashReport();
         void clearCrashReport();
@@ -512,6 +513,7 @@ public class LocalConfigServer {
                     || "/api/updater/check".equals(path) || "/api/updater/install".equals(path)
                     || "/api/restore".equals(path) || "/api/pin/regenerate".equals(path)
                     || "/api/pin/custom".equals(path) || "/api/reset".equals(path)
+                    || "/api/diagnostics/send".equals(path)
                     || "/api/crash/send".equals(path) || "/api/crash/clear".equals(path)
                     || (showThemePacks && ("/api/themes/upload".equals(path)
                     || "/api/themes/activate".equals(path) || "/api/themes/delete".equals(path)));
@@ -574,6 +576,10 @@ public class LocalConfigServer {
         if ("GET".equals(req.method) && "/api/diagnostics".equals(req.path)) {
             JSONObject diag = host.getDiagnosticsJson();
             sendJsonResp(out, 200, "OK", diag != null ? diag : new JSONObject()); return;
+        }
+        if ("POST".equals(req.method) && "/api/diagnostics/send".equals(req.path)) {
+            JSONObject dr = host.sendDiagnosticsReport();
+            sendJsonResp(out, 200, "OK", dr != null ? dr : LocalHttpCodec.errorJson("전송 실패")); return;
         }
         if ("GET".equals(req.method) && "/api/crash".equals(req.path)) {
             JSONObject cr = host.getCrashReportJson();

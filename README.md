@@ -11,6 +11,7 @@
 [![License: GPL-3.0](https://img.shields.io/github/license/sobamemil/open-wallpad?style=for-the-badge&color=1f7a53&labelColor=1b2430)](LICENSE)
 [![Android API 25+](https://img.shields.io/badge/Android-7.1.1%2B%20(API%2025)-3DDC84?style=for-the-badge&logo=android&logoColor=white&labelColor=1b2430)](wallpad_app/AndroidManifest.xml)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20External%20Libs-3B82F6?style=for-the-badge&labelColor=1b2430)](wallpad_app/build.sh)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-sobamemil-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black&labelColor=1b2430)](https://buymeacoffee.com/sobamemil)
 
 [빠른 설치](#-빠른-시작-3분-설치) · [설치 상세 가이드](docs/INSTALL.md) · [웹 설정·HA 연동](docs/CONFIGURATION.md) · [아키텍처](docs/ARCHITECTURE.md) · [문제 해결](docs/TROUBLESHOOTING.md)
 
@@ -158,9 +159,9 @@ cd open-wallpad/wallpad_app
 
 ## 기여 및 후원
 
-- 버그 제보 시 스마트폰 웹 설정의 **백업·복원 → 진단 정보 복사** 내용을 함께 첨부해 주시면 문제 해결이 훨씬 빠릅니다(개인정보·토큰 자동 제외).
+- 버그 제보나 기기 미감지 문의 시 스마트폰 웹 설정의 **백업·복원 → 진단 정보 전송** 버튼을 누르면 개인정보가 제거된 기기 구조 정보가 바로 전송됩니다(필요 시 **진단 정보 복사**로 GitHub 이슈에 직접 첨부할 수도 있습니다).
 - 새로운 월패드 제조사 드라이버 기여와 PR을 환영합니다. 자세한 절차는 [CONTRIBUTING.md](CONTRIBUTING.md)를 확인해 주세요.
-- 이 프로젝트가 도움이 되셨다면 저장소 상단의 **Star** 또는 **GitHub Sponsors**로 응원해 주세요!
+- 이 프로젝트가 도움이 되셨다면 저장소 상단의 **Star**를 눌러주시거나 [Buy Me a Coffee](https://buymeacoffee.com/sobamemil) · [GitHub Sponsors](https://github.com/sponsors/sobamemil)로 응원해 주세요!
 
 ## 라이선스
 

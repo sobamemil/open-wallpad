@@ -3,6 +3,15 @@
 이 프로젝트의 주요 변경 사항을 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식으로 기록합니다.  
 버전 번호는 [Semantic Versioning](https://semver.org/)을 따릅니다.
 
+## [1.0.3] - 2026-12-26
+
+### Added
+- 기본 선택형 오류·진단 리포트 수신 주소(Sentry DSN) 내장: 월패드 오류 팝업의 **보내기** 및 스마트폰 웹 설정 **백업·복원 → 진단 정보 전송** 버튼으로 개인정보가 제거된 리포트를 바로 전송 가능 (자동 전송 없음, 웹 설정에서 수신 주소 변경·삭제 가능)
+- 프로젝트 후원 링크(`Buy Me a Coffee`, `GitHub Sponsors`) 추가
+
+### Changed
+- 냉난방 탭의 보조 HA 냉난방 카드 헤더 문구를 범용 표현(`HA 냉난방`)으로 정리
+
 ## [1.0.2] - 2026-12-26
 
 ### Added
