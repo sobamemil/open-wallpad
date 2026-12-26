@@ -29,12 +29,22 @@ Home Assistant 없이 **단독 월패드 모드**로 설치 직후 바로 사용
   <table>
     <tr>
       <td align="center" width="50%">
-        <img src="docs/images/preview-home.jpg" alt="Open Wallpad 홈 대시보드" width="100%" /><br />
-        <sub><b>홈 대시보드</b> (Ligne Claire 테마 · 실시간 날씨 히어로 · 최근 사용 조명 · 엘리베이터 · 실내환경)</sub>
+        <img src="docs/images/preview-home.jpg" alt="Open Wallpad 주간 홈 대시보드" width="100%" /><br />
+        <sub><b>주간 홈 대시보드</b> (Ligne Claire 테마 · 실시간 날씨 히어로 · 최근 사용 조명 · 엘리베이터 · 실내환경)</sub>
       </td>
       <td align="center" width="50%">
-        <img src="docs/images/preview-standby.jpg" alt="Open Wallpad 대기 시계 화면" width="100%" /><br />
-        <sub><b>대기 시계 모드</b> (OpenGL ES 2.0 실시간 하늘·구름·비·눈·달 위상·테라스 고양이)</sub>
+        <img src="docs/images/preview-standby.jpg" alt="Open Wallpad 주간 대기 시계 화면" width="100%" /><br />
+        <sub><b>주간 대기 시계</b> (OpenGL ES 2.0 실시간 하늘·구름·비·눈·테라스 고양이)</sub>
+      </td>
+    </tr>
+    <tr>
+      <td align="center" width="50%">
+        <img src="docs/images/preview-night-home.jpg" alt="Open Wallpad 야간 홈 대시보드" width="100%" /><br />
+        <sub><b>야간 홈 대시보드</b> (일출·일몰 자동 전환 · 에펠탑 야간 조명)</sub>
+      </td>
+      <td align="center" width="50%">
+        <img src="docs/images/preview-night-standby.jpg" alt="Open Wallpad 야간 대기 시계 화면" width="100%" /><br />
+        <sub><b>야간 대기 시계</b> (23시 이후 저휘도 시계 모드 자동 전환 지원)</sub>
       </td>
     </tr>
   </table>
