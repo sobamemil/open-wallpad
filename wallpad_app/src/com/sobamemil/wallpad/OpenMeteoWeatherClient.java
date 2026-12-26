@@ -45,12 +45,65 @@ public class OpenMeteoWeatherClient {
             new CityPreset("seoul", "서울", 37.5665, 126.9780),
             new CityPreset("incheon", "인천", 37.4563, 126.7052),
             new CityPreset("suwon", "수원", 37.2636, 127.0286),
+            new CityPreset("yongin", "용인", 37.2411, 127.1776),
+            new CityPreset("seongnam", "성남", 37.4200, 127.1265),
+            new CityPreset("goyang", "고양", 37.6584, 126.8320),
+            new CityPreset("hwaseong", "화성", 37.1995, 126.8312),
+            new CityPreset("bucheon", "부천", 37.5034, 126.7660),
+            new CityPreset("namyangju", "남양주", 37.6360, 127.2165),
+            new CityPreset("ansan", "안산", 37.3219, 126.8309),
+            new CityPreset("pyeongtaek", "평택", 36.9921, 127.1129),
+            new CityPreset("anyang", "안양", 37.3943, 126.9568),
+            new CityPreset("siheung", "시흥", 37.3800, 126.8029),
+            new CityPreset("paju", "파주", 37.7599, 126.7802),
+            new CityPreset("gimpo", "김포", 37.6152, 126.7156),
+            new CityPreset("uijeongbu", "의정부", 37.7381, 127.0337),
+            new CityPreset("gwangju_gg", "경기 광주", 37.4292, 127.2551),
+            new CityPreset("hanam", "하남", 37.5393, 127.2148),
+            new CityPreset("gwangmyeong", "광명", 37.4786, 126.8646),
+            new CityPreset("gunpo", "군포", 37.3617, 126.9352),
+            new CityPreset("osan", "오산", 37.1498, 127.0772),
+            new CityPreset("icheon", "이천", 37.2720, 127.4348),
+            new CityPreset("anseong", "안성", 37.0078, 127.2797),
+            new CityPreset("guri", "구리", 37.5943, 127.1296),
+            new CityPreset("uiwang", "의왕", 37.3449, 126.9683),
+            new CityPreset("yangju", "양주", 37.7853, 127.0458),
+            new CityPreset("pocheon", "포천", 37.8949, 127.2003),
+            new CityPreset("yeoju", "여주", 37.2983, 127.6374),
+            new CityPreset("dongducheon", "동두천", 37.9035, 127.0605),
+            new CityPreset("gwacheon", "과천", 37.4292, 126.9876),
+            new CityPreset("chuncheon", "춘천", 37.8813, 127.7298),
+            new CityPreset("wonju", "원주", 37.3422, 127.9202),
+            new CityPreset("gangneung", "강릉", 37.7519, 128.8761),
+            new CityPreset("sokcho", "속초", 38.2070, 128.5918),
             new CityPreset("daejeon", "대전", 36.3504, 127.3845),
+            new CityPreset("sejong", "세종", 36.4801, 127.2890),
+            new CityPreset("cheongju", "청주", 36.6424, 127.4890),
+            new CityPreset("cheonan", "천안", 36.8151, 127.1139),
+            new CityPreset("asan", "아산", 36.7898, 127.0018),
+            new CityPreset("chungju", "충주", 36.9910, 127.9259),
+            new CityPreset("seosan", "서산", 36.7845, 126.4503),
             new CityPreset("daegu", "대구", 35.8714, 128.6014),
+            new CityPreset("pohang", "포항", 36.0190, 129.3435),
+            new CityPreset("gumi", "구미", 36.1195, 128.3446),
+            new CityPreset("gyeongju", "경주", 35.8562, 129.2247),
+            new CityPreset("gyeongsan", "경산", 35.8251, 128.7415),
+            new CityPreset("andong", "안동", 36.5684, 128.7294),
             new CityPreset("gwangju", "광주", 35.1595, 126.8526),
+            new CityPreset("jeonju", "전주", 35.8242, 127.1480),
+            new CityPreset("yeosu", "여수", 34.7604, 127.6622),
+            new CityPreset("suncheon", "순천", 34.9506, 127.4872),
+            new CityPreset("mokpo", "목포", 34.8118, 126.3922),
+            new CityPreset("gunsan", "군산", 35.9677, 126.7366),
+            new CityPreset("iksan", "익산", 35.9483, 126.9576),
             new CityPreset("busan", "부산", 35.1796, 129.0756),
             new CityPreset("ulsan", "울산", 35.5384, 129.3114),
-            new CityPreset("jeju", "제주", 33.4996, 126.5312)
+            new CityPreset("changwon", "창원", 35.2280, 128.6811),
+            new CityPreset("gimhae", "김해", 35.2285, 128.8894),
+            new CityPreset("jinju", "진주", 35.1800, 128.1076),
+            new CityPreset("geoje", "거제", 34.8806, 128.6211),
+            new CityPreset("jeju", "제주", 33.4996, 126.5312),
+            new CityPreset("seogwipo", "서귀포", 33.2541, 126.5601)
     };
 
     private final Config config;
@@ -464,10 +517,25 @@ public class OpenMeteoWeatherClient {
                 nearest = p;
             }
         }
-        if (nearest != null && bestDist <= 1.8) return nearest.label;
+        if (nearest != null && bestDist <= 0.18) return nearest.label;
         String fb = fallback == null ? "" : fallback.trim();
-        if (!fb.isEmpty() && !"Home".equalsIgnoreCase(fb)) return fb;
+        if (!fb.isEmpty() && !isGenericLocationName(fb)) {
+            String fbNorm = fb.toLowerCase(Locale.US).replace("-si", "").replace(" city", "").trim();
+            for (int i = 0; i < CITY_PRESETS.length; i++) {
+                CityPreset p = CITY_PRESETS[i];
+                if (p.key.equals(fbNorm) || p.label.equals(fb)) {
+                    return p.label;
+                }
+            }
+            return fb;
+        }
+        if (nearest != null && bestDist <= 0.35) return nearest.label;
         return "현재 위치";
+    }
+
+    private static boolean isGenericLocationName(String name) {
+        String low = name.trim().toLowerCase(Locale.US);
+        return "home".equals(low) || "우리집".equals(low) || "집".equals(low) || "my home".equals(low);
     }
 
     private void scheduleNext(long delayMs) {

@@ -165,6 +165,12 @@ public class UniversalWallpadTest {
         check(parsed.optJSONObject("forecasts").optJSONArray("hourly").length() == 2, "Hourly 3h cadence parsed");
         check("울산".equals(OpenMeteoWeatherClient.nearestCityLabel(35.5266772, 129.4288339, "Home")),
                 "HA home coords map to nearest city label");
+        check("동두천".equals(OpenMeteoWeatherClient.nearestCityLabel(37.9035, 127.0605, "Home")),
+                "Dongducheon coords must not snap to Seoul");
+        check("수원".equals(OpenMeteoWeatherClient.nearestCityLabel(37.2636, 127.0286, "Home")),
+                "Suwon coords map to Suwon");
+        check("동두천".equals(OpenMeteoWeatherClient.nearestCityLabel(38.15, 127.05, "Dongducheon-si")),
+                "English Korean city fallback maps cleanly to Korean label");
         check("현재 위치".equals(OpenMeteoWeatherClient.nearestCityLabel(40.0, 20.0, "Home")),
                 "Unknown location falls back to current location label");
     }

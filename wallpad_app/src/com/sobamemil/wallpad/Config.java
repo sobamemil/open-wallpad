@@ -51,6 +51,7 @@ public class Config {
     private static final String KEY_LOBBY_SOAP_PASS = "cfg_lobby_soap_pass";
     private static final String KEY_LOBBY_HOSTS = "cfg_lobby_hosts";
     private static final String KEY_LOBBY_CERT_PINS_JSON = "lobby_cert_pins_json";
+    private static final String KEY_ASSET_DEFAULTS_MIGRATED = "asset_defaults_migrated_v1";
     private static final String KEY_WEATHER_CITY = "cfg_weather_city";
     private static final String KEY_WEATHER_LAT = "cfg_weather_lat";
     private static final String KEY_WEATHER_LON = "cfg_weather_lon";
@@ -230,6 +231,35 @@ public class Config {
         }
         this.customization = dc;
         this.personEntity = !dc.personEntity.isEmpty() ? dc.personEntity : legacyPerson;
+        migrateAssetDefaultsToPrefsIfNeeded();
+    }
+
+    private void migrateAssetDefaultsToPrefsIfNeeded() {
+        if (assetDefaults == null || assetDefaults.length() == 0) return;
+        if (prefs.getBoolean(KEY_ASSET_DEFAULTS_MIGRATED, false)) return;
+        SharedPreferences.Editor ed = prefs.edit();
+        if (!prefs.contains(KEY_HA_URL) && !this.haUrl.isEmpty()) ed.putString(KEY_HA_URL, this.haUrl);
+        if (!prefs.contains(KEY_HA_TOKEN) && !this.haToken.isEmpty()) ed.putString(KEY_HA_TOKEN, this.haToken);
+        if (!prefs.contains(KEY_HA_ENABLED) && !this.haUrl.isEmpty() && !this.haToken.isEmpty()) ed.putBoolean(KEY_HA_ENABLED, this.haEnabled);
+        if (!prefs.contains(KEY_MQTT_HOST) && !this.mqttHost.isEmpty()) ed.putString(KEY_MQTT_HOST, this.mqttHost);
+        if (!prefs.contains(KEY_MQTT_PORT) && assetDefaults.has("mqttPort")) ed.putInt(KEY_MQTT_PORT, this.mqttPort);
+        if (!prefs.contains(KEY_MQTT_USER) && !this.mqttUser.isEmpty()) ed.putString(KEY_MQTT_USER, this.mqttUser);
+        if (!prefs.contains(KEY_MQTT_PASS) && !this.mqttPass.isEmpty()) ed.putString(KEY_MQTT_PASS, this.mqttPass);
+        if (!prefs.contains(KEY_MQTT_ENABLED) && !this.mqttHost.isEmpty()) ed.putBoolean(KEY_MQTT_ENABLED, this.mqttEnabled);
+        if (!prefs.contains(KEY_DONG) && !this.dong.isEmpty()) ed.putString(KEY_DONG, this.dong);
+        if (!prefs.contains(KEY_HO) && !this.ho.isEmpty()) ed.putString(KEY_HO, this.ho);
+        if (!prefs.contains(KEY_APT_SERVER) && !this.aptServer.isEmpty()) ed.putString(KEY_APT_SERVER, this.aptServer);
+        if (!prefs.contains(KEY_ELEVATOR_PORT) && this.elevatorPort > 0) ed.putInt(KEY_ELEVATOR_PORT, this.elevatorPort);
+        if (!prefs.contains(KEY_APT_CCTV_TOKEN) && !this.aptCctvToken.isEmpty()) ed.putString(KEY_APT_CCTV_TOKEN, this.aptCctvToken);
+        if (!prefs.contains(KEY_LOBBY_SOAP_USER) && !this.lobbySoapUser.isEmpty()) ed.putString(KEY_LOBBY_SOAP_USER, this.lobbySoapUser);
+        if (!prefs.contains(KEY_LOBBY_SOAP_PASS) && !this.lobbySoapPass.isEmpty()) ed.putString(KEY_LOBBY_SOAP_PASS, this.lobbySoapPass);
+        if (!prefs.contains(KEY_LOBBY_HOSTS) && !this.lobbyHosts.isEmpty()) ed.putString(KEY_LOBBY_HOSTS, formatLobbyHostsCsv(this.lobbyHosts));
+        if (!prefs.contains(KEY_PERSON_ENTITY) && !this.personEntity.isEmpty()) ed.putString(KEY_PERSON_ENTITY, this.personEntity);
+        if (!prefs.contains(KEY_CUSTOMIZATION_JSON) && assetDefaults.optJSONObject("customization") != null) {
+            ed.putString(KEY_CUSTOMIZATION_JSON, this.customization.toJsonString());
+        }
+        ed.putBoolean(KEY_ASSET_DEFAULTS_MIGRATED, true);
+        ed.apply();
     }
 
     private DeviceCustomization mergeCustomizationWithAssets(String savedRaw) {
@@ -813,10 +843,9 @@ public class Config {
         if (update == null) return false;
         SharedPreferences.Editor ed = prefs.edit();
 
-        if (update.has("haEnabled")) {
-            ed.putBoolean(KEY_HA_ENABLED, update.optBoolean("haEnabled", false));
-        }
+        boolean haChanged = false;
         boolean clearHaTokenOnHostChange = false;
+        String effectiveHaUrl = this.haUrl;
         if (update.has("haUrl")) {
             String nextUrl = update.optString("haUrl", "").trim();
             if (!nextUrl.isEmpty() && !NetworkGuard.isAllowedUrl(nextUrl)) {
@@ -826,17 +855,28 @@ public class Config {
             clearHaTokenOnHostChange = shouldClearSecretOnHostChange(
                     this.haUrl, nextUrl, update.optString("haToken", ""), true);
             ed.putString(KEY_HA_URL, nextUrl);
+            effectiveHaUrl = nextUrl;
+            haChanged = true;
         }
         if (clearHaTokenOnHostChange) {
             ed.putString(KEY_HA_TOKEN, "");
+            haChanged = true;
         } else {
+            if (update.has("haToken") || update.optBoolean("clearHaToken", false)) haChanged = true;
             applySecretUpdate(ed, update, "haToken", "clearHaToken", KEY_HA_TOKEN);
         }
-
-        if (update.has("mqttEnabled")) {
-            ed.putBoolean(KEY_MQTT_ENABLED, update.optBoolean("mqttEnabled", false));
+        if (update.has("haEnabled")) {
+            ed.putBoolean(KEY_HA_ENABLED, update.optBoolean("haEnabled", false));
+            haChanged = true;
+        } else if (update.has("haUrl")) {
+            ed.putBoolean(KEY_HA_ENABLED, !effectiveHaUrl.isEmpty());
         }
+        if (haChanged) {
+            ed.remove(KEY_WEATHER_RESOLVED_AT);
+        }
+
         boolean clearMqttPassOnHostChange = false;
+        String effectiveMqttHost = this.mqttHost;
         if (update.has("mqttHost")) {
             String nextHost = NetworkGuard.sanitizeText(update.optString("mqttHost", ""));
             if (!nextHost.isEmpty() && !NetworkGuard.isAllowedMqttConfigHost(nextHost)) {
@@ -846,6 +886,12 @@ public class Config {
             clearMqttPassOnHostChange = shouldClearSecretOnHostChange(
                     this.mqttHost, nextHost, update.optString("mqttPass", ""), false);
             ed.putString(KEY_MQTT_HOST, nextHost);
+            effectiveMqttHost = nextHost;
+        }
+        if (update.has("mqttEnabled")) {
+            ed.putBoolean(KEY_MQTT_ENABLED, update.optBoolean("mqttEnabled", false));
+        } else if (update.has("mqttHost")) {
+            ed.putBoolean(KEY_MQTT_ENABLED, !effectiveMqttHost.isEmpty());
         }
         if (update.has("mqttPort")) {
             ed.putInt(KEY_MQTT_PORT, clampPort(update.optInt("mqttPort", 1883), 1883));
