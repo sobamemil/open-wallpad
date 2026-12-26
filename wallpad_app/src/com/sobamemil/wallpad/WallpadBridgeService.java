@@ -678,7 +678,7 @@ public class WallpadBridgeService extends Service {
             launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             PendingIntent pi = PendingIntent.getActivity(this, 0, launchIntent, PendingIntent.FLAG_UPDATE_CURRENT);
             Notification notif = new Notification.Builder(this)
-                    .setContentTitle("우리집 월패드")
+                    .setContentTitle("Open Wallpad")
                     .setContentText("Home Assistant & 단지망 브리지 실행 중")
                     .setSmallIcon(R.drawable.ic_launcher)
                     .setContentIntent(pi)

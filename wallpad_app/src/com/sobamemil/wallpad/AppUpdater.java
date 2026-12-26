@@ -352,8 +352,16 @@ public class AppUpdater {
 
         File updatesDir = ApkFileProvider.getUpdatesDir(context);
         if (!updatesDir.exists()) updatesDir.mkdirs();
-        File partFile = new File(updatesDir, rel.apkName + ".part");
-        File apkFile = new File(updatesDir, rel.apkName);
+        File[] stale = updatesDir.listFiles();
+        if (stale != null) {
+            for (int i = 0; i < stale.length; i++) {
+                if (stale[i] != null && stale[i].isFile()) stale[i].delete();
+            }
+        }
+        String safeVer = rel.version != null ? rel.version.replaceAll("[^0-9A-Za-z._-]", "") : "latest";
+        String targetName = "wallpad-home-v" + safeVer + ".apk";
+        File partFile = new File(updatesDir, targetName + ".part");
+        File apkFile = new File(updatesDir, targetName);
         try {
             String expectedSha = parseSha256Text(httpGetString(rel.sha256Url, false), rel.apkName);
             if (expectedSha.isEmpty()) {

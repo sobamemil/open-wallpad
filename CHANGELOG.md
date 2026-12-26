@@ -3,6 +3,16 @@
 이 프로젝트의 주요 변경 사항을 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식으로 기록합니다.  
 버전 번호는 [Semantic Versioning](https://semver.org/)을 따릅니다.
 
+## [1.0.5] - 2026-12-26
+
+### Added
+- 전용 월패드 환경에서 ADB 1회 설정으로 완전 무터치 자동 업데이트를 사용할 수 있도록 `WallpadDeviceAdminReceiver` 추가
+
+### Changed
+- 업데이트 시 버전별 파일명(`wallpad-home-v<ver>.apk`)을 사용하고 이전 임시 APK를 정리해 Android 7.1.1 패키지 설치기 캐시 충돌 방지
+- 스마트폰 웹 설정(`:8090`) 업데이트 탭에서 일반 사용자에게 불필요한 기술 상태 문구 제거
+- 포그라운드 알림 제목을 `Open Wallpad`로 통일
+
 ## [1.0.4] - 2026-12-26
 
 ### Fixed
