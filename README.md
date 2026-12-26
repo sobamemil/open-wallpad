@@ -110,16 +110,23 @@ flowchart LR
 
 ## 빠른 시작 (3분 설치)
 
-> 처음 설치하신다면 윈도우/맥별 ADB 설치 방법까지 정리된 **[초보자용 설치 상세 가이드](docs/INSTALL.md)**를 함께 보시면 더 쉽습니다.
+> 처음 설치하신다면 ADB 설치부터 자세히 정리된 **[초보자용 설치 상세 가이드](docs/INSTALL.md)**와 **[블로그 설치·HA 연동 가이드](https://blog.sobamemil.com/posts/open-wallpad-commax-guide/)**를 함께 보시면 더 쉽습니다.
 
-### 1. 최신 APK 다운로드
-[GitHub Releases](https://github.com/sobamemil/open-wallpad/releases/latest)에서 `wallpad-home.apk` 파일을 PC로 내려받습니다.
+### 1. 월패드에서 ADB 잠시 켜기 (코맥스 월패드 기준)
+1. 월패드 순정 설정에서 집 Wi-Fi를 연결하고 IP 주소를 확인합니다.
+2. **설정 → 연결**에서 관리자 비밀번호(보통 `2580`)로 들어간 뒤, 맨 아래 **코맥스 설정**을 여러 번 연타해 `Enable SSH, FTP, ADB` 메뉴를 켭니다.
 
-### 2. 무선 ADB로 최초 1회 설치 (코맥스 월패드 기준)
-1. 월패드 순정 설정의 개발자 옵션에서 **`Enable SSH, FTP, ADB`**를 잠시 켭니다.
-2. 월패드와 같은 홈 Wi-Fi 공유기에 연결된 PC 터미널에서 아래 명령을 실행합니다.
+### 2. PC에서 명령어로 바로 다운로드 및 설치 (최초 1회)
+월패드와 같은 Wi-Fi에 연결된 PC에서 명령 창을 엽니다. (브라우저로 APK를 따로 받아 폴더를 찾을 필요 없이 명령 창에서 한 번에 내려받아 설치할 수 있습니다.)
+- **Windows**: 키보드 `Win + R` 누르기 → `cmd` 입력 → **엔터** (또는 시작 메뉴에서 `명령 프롬프트` 검색)
+- **macOS**: `Command + Space` 누르기 → `터미널` 입력 → **엔터**
+
+ADB가 처음이라면 먼저 `adb`를 1회 설치합니다. (`Windows`: `winget install Google.PlatformTools` 후 `cmd` 재실행 / `macOS`: `brew install --cask android-platform-tools`)
+
+그다음 아래 명령을 차례대로 복사해 붙여 넣습니다. (`<월패드_WiFi_IP>`를 1단계에서 확인한 IP로 바꾸세요. USB 케이블 유선 연결 시 `adb connect` 줄은 생략합니다.)
 
 ```bash
+curl -L -o wallpad-home.apk https://github.com/sobamemil/open-wallpad/releases/latest/download/wallpad-home.apk
 adb connect <월패드_WiFi_IP>:8874
 adb shell settings put secure install_non_market_apps 1
 adb install -r wallpad-home.apk
@@ -128,7 +135,7 @@ adb install -r wallpad-home.apk
 > [!WARNING]
 > **보안 경고**: APK 설치와 초기 확인이 끝나면 **반드시 월패드 설정에서 `Enable SSH, FTP, ADB`를 다시 꺼 주세요.** ADB·SSH·FTP를 켜 두면 같은 네트워크의 다른 기기에서 월패드 제어 권한에 접근할 수 있습니다.
 
-> **일반 안드로이드 태블릿**은 PC 없이 태블릿 브라우저에서 `wallpad-home.apk`를 바로 내려받아 설치할 수 있습니다.
+> **일반 안드로이드 태블릿**은 PC 없이 태블릿 브라우저에서 [최신 APK](https://github.com/sobamemil/open-wallpad/releases/latest/download/wallpad-home.apk)를 바로 내려받아 설치할 수 있습니다.
 
 ### 3. 스마트폰으로 초기 설정
 1. 월패드에서 **Open Wallpad**를 실행하고 우측 상단 **설정** 버튼을 누릅니다.
