@@ -1,0 +1,19 @@
+name: Feature Request
+description: 새로운 기능이나 UI·연동 개선 아이디어를 제안합니다.
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 해결하고 싶은 불편함 또는 배경
+      description: 어떤 상황에서 이 기능이 필요한지 설명해 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 제안하는 기능
+      description: 원하는 동작 방식이나 화면 구성을 적어 주세요.
+    validations:
+      required: true

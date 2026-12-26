@@ -605,13 +605,18 @@ public class WallpadBridgeService extends Service {
             wallpadDriver.start();
             elevatorClient.start();
             edsCctvClient.start();
-            sipVisitorManager.start();
+            boolean isNativeWallpad = wallpadDriver != null && wallpadDriver.hasNativeVendorHome();
+            if (isNativeWallpad) {
+                sipVisitorManager.start();
+            }
             haRestClient.start();
             mqttBridgeClient.start();
             openMeteoWeatherClient.start();
             appUpdater.start();
             localConfigServer.start();
-            sipIntercomBridge.start();
+            if (isNativeWallpad) {
+                sipIntercomBridge.start();
+            }
         }
         return START_STICKY;
     }

@@ -8,10 +8,26 @@ PLATFORM="$SDK/platforms/android-35/android.jar"
 OUT="$(mktemp -d "${TMPDIR:-/tmp}/wallpad-test.XXXXXX")"
 trap 'rm -rf "$OUT"' EXIT
 
-mkdir -p "$OUT/typecheck" "$OUT/test-classes" "$OUT/json-stubs" "$OUT/universal-classes" "$OUT/empty"
+mkdir -p "$OUT/typecheck" "$OUT/test-classes" "$OUT/json-stubs" "$OUT/universal-classes" "$OUT/empty" "$OUT/gen"
+
+GEN_DIR="$APP_DIR/build/gen"
+if [ ! -d "$GEN_DIR" ] || [ -z "$(find "$GEN_DIR" -name 'R.java' 2>/dev/null)" ]; then
+  BT="$SDK/build-tools/35.0.0"
+  "$BT/aapt2" compile --dir "$APP_DIR/res" -o "$OUT/resources.zip"
+  "$BT/aapt2" link \
+    -o "$OUT/dummy.apk" \
+    -I "$PLATFORM" \
+    --manifest "$APP_DIR/AndroidManifest.xml" \
+    --java "$OUT/gen" \
+    --min-sdk-version 25 \
+    --target-sdk-version 25 \
+    -R "$OUT/resources.zip" \
+    --auto-add-overlay
+  GEN_DIR="$OUT/gen"
+fi
 
 echo "[1/4] Typechecking all production Java sources (Java 8 target)..."
-PROD_JAVA_FILES=$(find "$APP_DIR/src" "$APP_DIR/build/gen" -name '*.java')
+PROD_JAVA_FILES=$(find "$APP_DIR/src" "$GEN_DIR" -name '*.java')
 javac --release 8 -Xlint:-options -encoding UTF-8 \
   -classpath "$PLATFORM" \
   -d "$OUT/typecheck" \

@@ -441,9 +441,9 @@ public class WeatherSceneGlView extends GLSurfaceView implements GLSurfaceView.R
 
         boolean isStandby = "standby".equals(st.mode);
         boolean isNight = "night".equals(st.effTheme);
-        // Keep Standby logical coordinate space at 1920x1080 regardless of hardware-scaled backbuffer size
-        float vw = isStandby ? 1920f : (float) viewW;
-        float vh = isStandby ? 1080f : (float) viewH;
+        // Keep logical coordinate space fixed (1920x1080 standby, 784x658 hero) across all physical screen resolutions
+        float vw = isStandby ? 1920f : 784f;
+        float vh = isStandby ? 1080f : 658f;
         screenW = vw;
         screenH = vh;
 

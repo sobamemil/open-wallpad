@@ -33,7 +33,38 @@ public class MainActivity extends Activity implements WallpadBridgeService.UiLis
     private WallpadCanvasView canvasView;
     private WallpadStateModel stateModel;
 
+    public static final class ViewportLayout {
+        public final float scale;
+        public final int offsetX;
+        public final int offsetY;
+
+        public ViewportLayout(float scale, int offsetX, int offsetY) {
+            this.scale = scale;
+            this.offsetX = offsetX;
+            this.offsetY = offsetY;
+        }
+
+        public boolean isNative1080p() {
+            return scale == 1.0f && offsetX == 0 && offsetY == 0;
+        }
+    }
+
+    public static ViewportLayout computeViewportLayout(int screenW, int screenH) {
+        if (screenW <= 0 || screenH <= 0 || (screenW == 1920 && screenH == 1080)) {
+            return new ViewportLayout(1.0f, 0, 0);
+        }
+        float scale = Math.min(screenW / 1920f, screenH / 1080f);
+        int offX = Math.max(0, Math.round((screenW - 1920f * scale) * 0.5f));
+        int offY = Math.max(0, Math.round((screenH - 1080f * scale) * 0.5f));
+        return new ViewportLayout(scale, offX, offY);
+    }
+
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private ViewportLayout viewport = new ViewportLayout(1.0f, 0, 0);
+    private int lastLogicalGlX = WallpadTabRenderer.HERO_INNER_L;
+    private int lastLogicalGlY = WallpadTabRenderer.HERO_INNER_T;
+    private int lastLogicalGlW = WallpadTabRenderer.HERO_INNER_R - WallpadTabRenderer.HERO_INNER_L;
+    private int lastLogicalGlH = WallpadTabRenderer.HERO_INNER_B - WallpadTabRenderer.HERO_INNER_T;
     private int lastGlX = -1;
     private int lastGlY = -1;
     private int lastGlW = -1;
@@ -93,24 +124,35 @@ public class MainActivity extends Activity implements WallpadBridgeService.UiLis
 
         stateModel = new WallpadStateModel(this);
         rootContainer = new FrameLayout(this);
-        rootContainer.setBackground(null);
+        rootContainer.setBackgroundColor(0xFF0F172A);
 
         glView = new WeatherSceneGlView(this);
         canvasView = new WallpadCanvasView(this, stateModel);
         canvasView.setActionDelegate(this);
 
-        FrameLayout.LayoutParams glLp = new FrameLayout.LayoutParams(
-                WallpadTabRenderer.HERO_INNER_R - WallpadTabRenderer.HERO_INNER_L,
-                WallpadTabRenderer.HERO_INNER_B - WallpadTabRenderer.HERO_INNER_T);
-        glLp.leftMargin = WallpadTabRenderer.HERO_INNER_L;
-        glLp.topMargin = WallpadTabRenderer.HERO_INNER_T;
+        FrameLayout.LayoutParams glLp = new FrameLayout.LayoutParams(lastLogicalGlW, lastLogicalGlH);
+        glLp.leftMargin = lastLogicalGlX;
+        glLp.topMargin = lastLogicalGlY;
         lastGlX = glLp.leftMargin;
         lastGlY = glLp.topMargin;
         lastGlW = glLp.width;
         lastGlH = glLp.height;
         rootContainer.addView(glView, glLp);
-        rootContainer.addView(canvasView, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        rootContainer.addView(canvasView, new FrameLayout.LayoutParams(1920, 1080));
+        rootContainer.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override
+            public void onLayoutChange(View v, int left, int top, int right, int bottom,
+                                       int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                int w = right - left;
+                int h = bottom - top;
+                if (w <= 0 || h <= 0) return;
+                ViewportLayout next = computeViewportLayout(w, h);
+                if (next.scale != viewport.scale || next.offsetX != viewport.offsetX || next.offsetY != viewport.offsetY) {
+                    viewport = next;
+                    applyViewportLayout();
+                }
+            }
+        });
         setContentView(rootContainer);
 
         WallpadBridgeService svc = WallpadBridgeService.getInstance();
@@ -307,6 +349,42 @@ public class MainActivity extends Activity implements WallpadBridgeService.UiLis
         if (glView != null && yieldGlMs > 0L) glView.yieldForTouch(yieldGlMs);
     }
 
+    private void applyViewportLayout() {
+        if (canvasView != null) {
+            canvasView.setPivotX(0f);
+            canvasView.setPivotY(0f);
+            canvasView.setScaleX(viewport.scale);
+            canvasView.setScaleY(viewport.scale);
+            canvasView.setTranslationX(viewport.offsetX);
+            canvasView.setTranslationY(viewport.offsetY);
+        }
+        applyGlBounds(lastLogicalGlX, lastLogicalGlY, lastLogicalGlW, lastLogicalGlH);
+    }
+
+    private void applyGlBounds(int logicalX, int logicalY, int logicalW, int logicalH) {
+        lastLogicalGlX = logicalX;
+        lastLogicalGlY = logicalY;
+        lastLogicalGlW = logicalW;
+        lastLogicalGlH = logicalH;
+        if (glView == null) return;
+        int physX = viewport.isNative1080p() ? logicalX : (viewport.offsetX + Math.round(logicalX * viewport.scale));
+        int physY = viewport.isNative1080p() ? logicalY : (viewport.offsetY + Math.round(logicalY * viewport.scale));
+        int physW = viewport.isNative1080p() ? logicalW : Math.max(1, Math.round(logicalW * viewport.scale));
+        int physH = viewport.isNative1080p() ? logicalH : Math.max(1, Math.round(logicalH * viewport.scale));
+        if (physX != lastGlX || physY != lastGlY || physW != lastGlW || physH != lastGlH) {
+            lastGlX = physX;
+            lastGlY = physY;
+            lastGlW = physW;
+            lastGlH = physH;
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) glView.getLayoutParams();
+            lp.leftMargin = physX;
+            lp.topMargin = physY;
+            lp.width = physW;
+            lp.height = physH;
+            glView.setLayoutParams(lp);
+        }
+    }
+
     @Override
     public void onSyncScene(WallpadStateModel.WeatherFx fx, String glMode) {
         if (glView == null || fx == null) return;
@@ -320,18 +398,7 @@ public class MainActivity extends Activity implements WallpadBridgeService.UiLis
             nw = 1920;
             nh = 1080;
         }
-        if (nx != lastGlX || ny != lastGlY || nw != lastGlW || nh != lastGlH) {
-            lastGlX = nx;
-            lastGlY = ny;
-            lastGlW = nw;
-            lastGlH = nh;
-            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) glView.getLayoutParams();
-            lp.leftMargin = nx;
-            lp.topMargin = ny;
-            lp.width = nw;
-            lp.height = nh;
-            glView.setLayoutParams(lp);
-        }
+        applyGlBounds(nx, ny, nw, nh);
         glView.applySceneParams(glMode, fx.scene, fx.skyType, fx.effTheme,
                 fx.cloudTier, fx.windDir, fx.windLvl,
                 fx.isRain, fx.isHeavyRain, fx.isSnow, fx.isFog,
@@ -467,6 +534,9 @@ public class MainActivity extends Activity implements WallpadBridgeService.UiLis
     @Override public boolean launchApp(String packageName) {
         try {
             Intent launch = getPackageManager().getLaunchIntentForPackage(packageName);
+            if (launch == null && "com.commax.settings".equals(packageName)) {
+                launch = getPackageManager().getLaunchIntentForPackage("com.android.settings");
+            }
             if (launch != null) {
                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 startActivity(launch);

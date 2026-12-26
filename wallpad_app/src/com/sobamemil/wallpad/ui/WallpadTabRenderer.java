@@ -180,7 +180,10 @@ public final class WallpadTabRenderer {
         rx = thL - 10;
 
         JSONObject conn = st.connObj();
-        boolean allOk = conn != null && conn.optBoolean("pam", false) && (st.isStandaloneMode() || st.isHaOnline());
+        boolean isNativeWallpad = st.hasNativeVendorHome();
+        boolean allOk = conn != null && (isNativeWallpad
+                ? (conn.optBoolean("pam", false) && (st.isStandaloneMode() || st.isHaOnline()))
+                : (st.isStandaloneMode() ? conn.optBoolean("weatherOnline", false) : st.isHaOnline()));
         int stL = rx - 94;
         boolean stPr = pressedIdx == hits.count;
         int stOff = stPr ? 3 : 0;
@@ -236,7 +239,8 @@ public final class WallpadTabRenderer {
         JSONObject pam = st.pamObj();
         JSONObject air = st.optObj(pam, "airQuality");
         JSONObject gas = st.optObj(pam, "gas");
-        boolean gasLocked = gas == null || gas.optBoolean("locked", true);
+        boolean hasGas = gas != null && !gas.optString("rootUuid", "").isEmpty();
+        boolean gasLocked = !hasGas || gas.optBoolean("locked", true);
         boolean fanOn = st.getOverrideBool("fan_sw", st.optObj(pam, "fan") != null && st.optObj(pam, "fan").optBoolean("on", false));
         JSONObject ev = st.elevObj();
         JSONArray visitors = st.optArr(st.entryObj(), "visitors");
@@ -303,11 +307,12 @@ public final class WallpadTabRenderer {
             th.drawComicTag(c, gL + 20, llY + 18, gTag, th.bgCoral, th.textPrimary);
             if (showEntryCard) th.drawComicBadgeRight(c, 782, llY + 18, "방문 " + visitCnt + "건", th.badgeBg, th.textPrimary, true);
             if (showGas) {
-                c.drawText(gasLocked ? "가스밸브 잠김" : "가스밸브 열림", gL + 20f, llY + 158f, th.setupText(19f, th.textPrimary, true, false, Paint.Align.LEFT));
-                if (!gasLocked) {
+                String gasStatusTxt = !hasGas ? "가스밸브 미연결" : (gasLocked ? "가스밸브 잠김" : "가스밸브 열림");
+                c.drawText(gasStatusTxt, gL + 20f, llY + 158f, th.setupText(19f, th.textPrimary, true, false, Paint.Align.LEFT));
+                if (hasGas && !gasLocked) {
                     th.drawComicButton(c, 712, llY + 132, 782, llY + 168, "잠금", th.bgCoral, th.accentCoral, 13f, pressedIdx == hits.count, true);
                     hits.add(712, llY + 132, 782, llY + 168, WallpadHitPool.KIND_NAMED_ACT, "gas-close", null, 0, false, true, true);
-                } else { icons.drawShield(c, 766f, llY + 152f, 26f, th); }
+                } else if (hasGas) { icons.drawShield(c, 766f, llY + 152f, 26f, th); }
             }
             if (showEntryCard) {
                 th.drawComicButton(c, gL + 20, llB - 62, 782, llB - 18, "우리집 현관 열기", th.bgPanel, th.textPrimary, 14f, pressedIdx == hits.count, false);
@@ -424,8 +429,10 @@ public final class WallpadTabRenderer {
                     mainOn ? th.bgPanel : th.bgSage, th.textPrimary, 13f, pressedIdx == hits.count, true);
             hits.add(1708, 82, 1796, 118, WallpadHitPool.KIND_NAMED_ACT, "scene-alloff", null, 0, false, true, true);
         }
-        th.drawComicButton(c, 1804, 82, 1908, 118, "전체 " + allLights.size() + "구", th.bgOchre, th.ochreInk, 13f, pressedIdx == hits.count, true);
-        hits.add(1804, 82, 1908, 118, WallpadHitPool.KIND_NAMED_ACT, "goto-lights", null, 0, true, true, true);
+        if (st.getVisibleTabs().contains("lights")) {
+            th.drawComicButton(c, 1804, 82, 1908, 118, "전체 " + allLights.size() + "구", th.bgOchre, th.ochreInk, 13f, pressedIdx == hits.count, true);
+            hits.add(1804, 82, 1908, 118, WallpadHitPool.KIND_NAMED_ACT, "goto-lights", null, 0, true, true, true);
+        }
 
         if (quickLights.isEmpty()) {
             th.drawBox(c, 820, 132, 1908, 796, th.bgPanelAlt, 3, 3);
@@ -868,8 +875,10 @@ public final class WallpadTabRenderer {
         c.drawText("가장 최근 방문", 680f, 180f, th.setupText(13f, th.textPrimary, true, false, Paint.Align.LEFT));
         c.drawText(latestV != null ? (latestV.optString("location", "") + " · " + latestV.optString("timestamp", "")) : "기록 없음",
                 680f, 212f, th.setupText(21f, th.textPrimary, true, true, Paint.Align.LEFT));
-        th.drawComicButton(c, 1712, 170, 1868, 214, "방문자 보안 앨범", th.bgPanel, th.textPrimary, 14f, pressedIdx == hits.count, false);
-        hits.add(1712, 170, 1868, 214, WallpadHitPool.KIND_LAUNCH_APP, "com.commax.pxdsamplegallery", null, 0, false, true, false);
+        if (st.hasNativeVendorHome()) {
+            th.drawComicButton(c, 1712, 170, 1868, 214, "방문자 보안 앨범", th.bgPanel, th.textPrimary, 14f, pressedIdx == hits.count, false);
+            hits.add(1712, 170, 1868, 214, WallpadHitPool.KIND_LAUNCH_APP, "com.commax.pxdsamplegallery", null, 0, false, true, false);
+        }
 
         int vcW = 609, vcH = 123, vcGap = 10;
         for (int ti = 0; ti < pageSize; ti++) {

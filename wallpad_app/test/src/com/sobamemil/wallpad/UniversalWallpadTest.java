@@ -970,5 +970,18 @@ public class UniversalWallpadTest {
         for (int i = 0; i < capKeys.length; i++) {
             check(!caps.optBoolean(capKeys[i], true), "Generic cap must be false: " + capKeys[i]);
         }
+
+        // Responsive viewport scaling for non-1920x1080 wallpads and Android tablets
+        MainActivity.ViewportLayout vp1080 = MainActivity.computeViewportLayout(1920, 1080);
+        check(vp1080.isNative1080p(), "1920x1080 must stay exact 1:1 native");
+        MainActivity.ViewportLayout vp1280 = MainActivity.computeViewportLayout(1280, 800);
+        check(Math.abs(vp1280.scale - (1280f / 1920f)) < 0.001f && vp1280.offsetX == 0 && vp1280.offsetY == 40,
+                "1280x800 must fit width with 40px vertical letterbox");
+        MainActivity.ViewportLayout vp1024 = MainActivity.computeViewportLayout(1024, 600);
+        check(Math.abs(vp1024.scale - (1024f / 1920f)) < 0.001f && vp1024.offsetX == 0 && vp1024.offsetY == 12,
+                "1024x600 must fit width with 12px vertical letterbox");
+        MainActivity.ViewportLayout vp2560 = MainActivity.computeViewportLayout(2560, 1600);
+        check(Math.abs(vp2560.scale - (2560f / 1920f)) < 0.001f && vp2560.offsetX == 0 && vp2560.offsetY == 80,
+                "2560x1600 must scale up proportionally with 80px vertical letterbox");
     }
 }

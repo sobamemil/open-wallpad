@@ -88,7 +88,7 @@ final class LocalConfigHtml {
                 + "  </div>\n"
                 + "  <div id=\"authCard\" class=\"card\">\n"
                 + "    <h2>PIN 인증</h2>\n"
-                + "    <p class=\"muted\">월패드 화면 우측 상단 <b>설정</b> 모달에 표시된 6자리 PIN 번호를 입력하세요.</p>\n"
+                + "    <p class=\"muted\">월패드 화면 우측 상단 <b>설정 → QR · PIN 보기</b>에 표시된 6자리 PIN 번호를 입력하세요.</p>\n"
                 + "    <label for=\"pinInput\">설정 PIN</label>\n"
                 + "    <input id=\"pinInput\" type=\"password\" inputmode=\"numeric\" maxlength=\"8\" placeholder=\"예: 482917\" autocomplete=\"one-time-code\">\n"
                 + "    <div class=\"actions\"><button id=\"btnLogin\" class=\"btn pri\">잠금 해제</button></div>\n"

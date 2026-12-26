@@ -1,0 +1,40 @@
+# Changelog
+
+이 프로젝트의 주요 변경 사항을 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식으로 기록합니다.  
+버전 번호는 [Semantic Versioning](https://semver.org/)을 따릅니다.
+
+## [Unreleased]
+
+### Added
+- 비-1920x1080 월패드 및 안드로이드 태블릿(`1280x800`, `1024x600`, `2560x1600` 등)을 위한 비율 유지 자동 뷰포트 스케일링 추가
+- 현재 위치 자동 날씨 감지(HA 홈 좌표 우선, 네트워크 IP 폴백) 및 웹 설정 토글 추가
+- 온디맨드 **QR · PIN 보기** 전용 모달(평소 PIN 마스킹) 및 Android API 25 알 수 없는 출처 설치 가드 추가
+- 프로젝트 설치 가이드(`docs/INSTALL.md`), 설정 가이드(`docs/CONFIGURATION.md`), 아키텍처(`docs/ARCHITECTURE.md`), 문제 해결(`docs/TROUBLESHOOTING.md`), 기여/보안 문서 및 GitHub 이슈·PR 템플릿 추가
+
+### Changed
+- 첫 공개 배포에서 기본 Ligne Claire 에펠탑 테마를 단일 기본 테마로 정리하고 원본 1920x1080 일러스트 및 선명한 텍스트 힌팅 적용
+- `GenericTabletDriver` 실행 시 코맥스 전용 SIP/방문자 백그라운드 감시 스레드 비활성화 및 상단 상태 표시 개선
+- 가스밸브 미연결 환경에서 `가스밸브 미연결`로 정확히 표시하도록 개선
+- `wallpad_app/test/run_tests.sh`가 클린 체크아웃 직후(`./build.sh` 실행 전)에도 단독 동작하도록 개선
+
+### Fixed
+- 메인 스레드 비트맵 캐시 미스를 비동기 로딩과 `attach`/`detach` 생명주기 정리로 개선
+- 잘린 HTTP 본문(`Incomplete request body`) 즉시 `400` 차단 추가
+- 단독 모드에서 음성 테스트 버튼 클릭 시 안내 메시지 개선 및 웹 설정 PIN 안내 문구 동기화
+
+## [1.0.1] - 2026-12-26
+
+### Fixed
+- `AppUpdater`의 `Accept` 헤더 설정 시점 오류(`IllegalStateException`) 수정
+- Android 7.1.1(API 25) 환경을 위한 최신 루트 CA(`bundled_roots.pem`) 번들링 추가
+- 기본 업데이트 저장소(`sobamemil/open-wallpad`) 및 API 25 설치 인텐트 호환성 보강
+
+## [1.0.0] - 2026-12-25
+
+### Added
+- 순수 네이티브 Canvas + OpenGL ES 2.0 대시보드 최초 공개
+- `WallpadDriver` 멀티벤더 추상화(`PamManager` 코맥스 드라이버, `GenericTabletDriver` 폴백)
+- 단독 모드(Open-Meteo 무료 날씨·미세먼지·예보) 및 Home Assistant WebSocket / MQTT Auto-Discovery 연동
+- 홈 Wi-Fi(`wlan0`) 전용 스마트폰 웹 설정 서버(`:8090`) 및 PIN 인증·백업/복원
+- GitHub Releases OTA 업데이트(SHA-256 + 서명 인증서 검증) 및 선택형 크래시 리포트
+- GNU GPL-3.0 라이선스 적용

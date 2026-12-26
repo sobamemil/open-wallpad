@@ -1,0 +1,49 @@
+name: Bug Report
+description: 앱 오류, 기기 제어 실패, UI 깨짐 등 버그를 제보합니다.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        버그 제보 감사합니다! 개인정보(IP, 토큰, PIN, 동·호수)는 포함하지 않도록 주의해 주세요.
+  - type: input
+    id: version
+    attributes:
+      label: 앱 버전
+      description: 설정 화면 또는 웹 설정 우측 상단에 표시된 버전
+      placeholder: "예: v1.0.1"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: 기기 모델 및 안드로이드 버전
+      placeholder: "예: 코맥스 CAP-1400YX (Android 7.1.1, 1920x1080) 또는 Galaxy Tab A9 (Android 14)"
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: 동작 모드
+      options:
+        - 단독 월패드 모드 (HA 미사용)
+        - 월패드 + Home Assistant 연동
+        - 일반 안드로이드 태블릿 + Home Assistant 연동
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: 문제 상황 및 재현 방법
+      description: 어떤 동작을 했을 때 어떤 문제가 발생했는지 적어 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: 진단 정보 JSON (선택, 강력 권장)
+      description: "스마트폰 웹 설정(:8090) → 백업·복원 → '진단 정보 복사' 내용을 붙여 넣어 주세요. 개인정보와 토큰은 자동 제외됩니다."
+      render: json
+    validations:
+      required: false
