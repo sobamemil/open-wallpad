@@ -186,6 +186,12 @@ public class CrashReporterTest {
             @Override public String getThemePack() { return "ligne_claire"; }
             @Override public String getEffTheme() { return "day"; }
             @Override public String setCustomSetupPin(String pin) { return Config.validateCustomSetupPin(pin); }
+            @Override public JSONObject getThemesListJson() { return new JSONObject().put("activeTheme", "ligne_claire").put("themes", new org.json.JSONArray()); }
+            @Override public JSONObject uploadThemeZip(byte[] zipBytes) { return new JSONObject().put("ok", false).put("error", "stub"); }
+            @Override public boolean activateThemePack(String themeId) { return "ligne_claire".equals(themeId); }
+            @Override public boolean deleteThemePack(String themeId) { return false; }
+            @Override public String getWebThemePaletteCss() { return LocalConfigHtml.resolveThemePaletteCss("ligne_claire", "day"); }
+            @Override public JSONObject getWebThemePaletteMap() { return new JSONObject(); }
         };
 
         LocalConfigServer srv = new LocalConfigServer(host, InetAddress.getByName("127.0.0.1"), 0, true);

@@ -11,12 +11,22 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 
+import com.sobamemil.wallpad.Config;
+import com.sobamemil.wallpad.ThemePackManager;
+
+import java.util.Map;
+
 /**
  * Ligne Claire day/night palette tokens, bundled Pretendard typography,
- * and zero-allocation Canvas drawing primitives.
+ * and zero-allocation Canvas drawing primitives. Supports custom ThemePack overrides.
  */
 public final class WallpadTheme {
     public boolean isNight = false;
+    public String activePackId = Config.DEFAULT_THEME_PACK;
+    public boolean hideDefaultArt = false;
+    public int themeBorderWidth = 3;
+    public int themeShadowOffset = 3;
+    private ThemePackManager.ThemePack activePack = null;
 
     // Color palette (updated on theme flip)
     public int ink;
@@ -81,6 +91,8 @@ public final class WallpadTheme {
     private final Paint paperBgPaint = new Paint();
     private final BitmapShader dayPaperShader;
     private final BitmapShader nightPaperShader;
+    private Bitmap customPaperTile = null;
+    private BitmapShader customPaperShader = null;
 
     private final Typeface[] cachedPaintTf = new Typeface[4];
     private final float[] cachedPaintSize = new float[4];
@@ -100,7 +112,7 @@ public final class WallpadTheme {
     public final Paint.FontMetrics tmpFm = new Paint.FontMetrics();
 
     private final Shader[] cachedGrads = new Shader[4];
-    private final int[] cachedGradTop = new int[4];
+    private final int[] cachedGradWidth = new int[4];
     private final int[] cachedGradHeight = new int[4];
     private final boolean[] cachedGradNight = new boolean[4];
     private int cachedGradNext = 0;
@@ -146,7 +158,7 @@ public final class WallpadTheme {
         setNight(false);
     }
 
-    private static BitmapShader buildPaperTile(int base, int dot) {
+    private static Bitmap buildPaperBitmap(int base, int dot) {
         Bitmap tile = Bitmap.createBitmap(16, 16, Bitmap.Config.RGB_565);
         tile.eraseColor(base);
         for (int dy = 0; dy < 2; dy++) {
@@ -155,7 +167,19 @@ public final class WallpadTheme {
                 tile.setPixel(11 + dx, 11 + dy, dot);
             }
         }
-        return new BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
+        return tile;
+    }
+
+    private static BitmapShader buildPaperTile(int base, int dot) {
+        return new BitmapShader(buildPaperBitmap(base, dot), Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
+    }
+
+    public void recycleCustomPaperTile() {
+        customPaperShader = null;
+        if (customPaperTile != null) {
+            if (!customPaperTile.isRecycled()) customPaperTile.recycle();
+            customPaperTile = null;
+        }
     }
 
     public void drawPaperBg(Canvas c, int l, int t, int r, int b) {
@@ -172,7 +196,67 @@ public final class WallpadTheme {
     }
 
     public void setNight(boolean night) {
+        applyThemePack(this.activePack, night);
+    }
+
+    public void applyThemePack(ThemePackManager.ThemePack pack, boolean night) {
         this.isNight = night;
+        this.activePack = pack;
+        applyBuiltInPalette(night);
+        if (pack == null) {
+            activePackId = Config.DEFAULT_THEME_PACK;
+            hideDefaultArt = false;
+            themeBorderWidth = 3;
+            themeShadowOffset = 3;
+            recycleCustomPaperTile();
+            paperBgPaint.setShader(night ? nightPaperShader : dayPaperShader);
+        } else {
+            activePackId = pack.id;
+            hideDefaultArt = pack.hideDefaultArt;
+            themeBorderWidth = pack.borderWidth;
+            themeShadowOffset = pack.shadowOffset;
+            Map<String, String> t = night ? pack.nightHex : pack.dayHex;
+            ink = ThemePackManager.parseHexColor(t.get("ink"), ink);
+            shadowInk = ThemePackManager.parseHexColor(t.get("shadowInk"), shadowInk);
+            bgCanvas = ThemePackManager.parseHexColor(t.get("bgCanvas"), bgCanvas);
+            bgPanel = ThemePackManager.parseHexColor(t.get("bgPanel"), bgPanel);
+            bgPanelAlt = ThemePackManager.parseHexColor(t.get("bgPanelAlt"), bgPanelAlt);
+            bgInset = ThemePackManager.parseHexColor(t.get("bgInset"), bgInset);
+            bgOnAmber = ThemePackManager.parseHexColor(t.get("bgOnAmber"), bgOnAmber);
+            bgOchre = ThemePackManager.parseHexColor(t.get("bgOchre"), bgOchre);
+            ochreInk = ThemePackManager.parseHexColor(t.get("ochreInk"), ochreInk);
+            bgSage = ThemePackManager.parseHexColor(t.get("bgSage"), bgSage);
+            bgSky = ThemePackManager.parseHexColor(t.get("bgSky"), bgSky);
+            bgCoral = ThemePackManager.parseHexColor(t.get("bgCoral"), bgCoral);
+            textPrimary = ThemePackManager.parseHexColor(t.get("textPrimary"), textPrimary);
+            textSecondary = ThemePackManager.parseHexColor(t.get("textSecondary"), textSecondary);
+            textMuted = ThemePackManager.parseHexColor(t.get("textMuted"), textMuted);
+            accentAmber = ThemePackManager.parseHexColor(t.get("accentAmber"), accentAmber);
+            accentEmerald = ThemePackManager.parseHexColor(t.get("accentEmerald"), accentEmerald);
+            accentSky = ThemePackManager.parseHexColor(t.get("accentSky"), accentSky);
+            accentCoral = ThemePackManager.parseHexColor(t.get("accentCoral"), accentCoral);
+            bulbOffFill = ThemePackManager.parseHexColor(t.get("bulbOffFill"), bulbOffFill);
+            bulbCapFill = ThemePackManager.parseHexColor(t.get("bulbCapFill"), bulbCapFill);
+            badgeBg = ThemePackManager.parseHexColor(t.get("badgeBg"), badgeBg);
+            heroCaptionBg = ThemePackManager.parseHexColor(t.get("heroCaptionBg"), heroCaptionBg);
+            lightOnTop = ThemePackManager.parseHexColor(t.get("lightOnTop"), lightOnTop);
+            lightOnBot = ThemePackManager.parseHexColor(t.get("lightOnBot"), lightOnBot);
+            toastWarnBg = ThemePackManager.parseHexColor(t.get("toastWarnBg"), toastWarnBg);
+            int paperDot = ThemePackManager.parseHexColor(t.get("paperDot"), bgCanvas);
+            recycleCustomPaperTile();
+            customPaperTile = buildPaperBitmap(bgCanvas, paperDot);
+            customPaperShader = new BitmapShader(customPaperTile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
+            paperBgPaint.setShader(customPaperShader);
+        }
+        clockShadowPaint.setColor(shadowInk);
+        clockStrokePaint.setColor(ink);
+        for (int i = 0; i < cachedGrads.length; i++) {
+            cachedGrads[i] = null;
+        }
+        recycleClockSprites();
+    }
+
+    private void applyBuiltInPalette(boolean night) {
         if (night) {
             ink = 0xFF070A12;
             shadowInk = 0xFF05070D;
@@ -228,9 +312,6 @@ public final class WallpadTheme {
             lightOnBot = 0xFFFAE078;
             toastWarnBg = 0xFF991B1B;
         }
-        clockShadowPaint.setColor(shadowInk);
-        clockStrokePaint.setColor(ink);
-        paperBgPaint.setShader(night ? nightPaperShader : dayPaperShader);
     }
 
     private Paint applyTextPaint(Paint p, int slot, Typeface tf, float px, int color, Paint.Align align) {
@@ -362,7 +443,7 @@ public final class WallpadTheme {
             int h = Math.max(1, db - dt);
             Shader found = null;
             for (int gi = 0; gi < 4; gi++) {
-                if (cachedGrads[gi] != null && cachedGradTop[gi] == dt && cachedGradHeight[gi] == h && cachedGradNight[gi] == isNight) {
+                if (cachedGrads[gi] != null && cachedGradWidth[gi] == dr - dl && cachedGradHeight[gi] == h && cachedGradNight[gi] == isNight) {
                     found = cachedGrads[gi];
                     break;
                 }
@@ -370,19 +451,22 @@ public final class WallpadTheme {
             if (found == null) {
                 int mid = isNight ? 0xFF3B301B : 0xFFFFF5B8;
                 found = new LinearGradient(
-                        dl, dt, dl + (dr - dl) * 0.42f, db,
+                        0f, 0f, (dr - dl) * 0.42f, h,
                         new int[]{lightOnTop, mid, lightOnBot},
                         new float[]{0f, 0.58f, 1f},
                         Shader.TileMode.CLAMP);
                 int slot = cachedGradNext;
                 cachedGradNext = (cachedGradNext + 1) & 3;
                 cachedGrads[slot] = found;
-                cachedGradTop[slot] = dt;
+                cachedGradWidth[slot] = dr - dl;
                 cachedGradHeight[slot] = h;
                 cachedGradNight[slot] = isNight;
             }
             gradPaint.setShader(found);
-            c.drawRect(dl, dt, dr, db, gradPaint);
+            c.save();
+            c.translate(dl, dt);
+            c.drawRect(0, 0, dr - dl, h, gradPaint);
+            c.restore();
         } else {
             fillPaint.setColor(bgPanelAlt);
             c.drawRect(dl, dt, dr, db, fillPaint);
@@ -459,7 +543,8 @@ public final class WallpadTheme {
     }
 
     private static final class ClockSprite {
-        String key;
+        String text;
+        float size, stroke, shadowX, shadowY;
         Bitmap bmp;
         Canvas canvas;
         int w;
@@ -476,7 +561,7 @@ public final class WallpadTheme {
     public void recycleClockSprites() {
         for (int i = 0; i < clockSprites.length; i++) {
             ClockSprite cs = clockSprites[i];
-            cs.key = null;
+            cs.text = null;
             cs.canvas = null;
             if (cs.bmp != null) {
                 if (!cs.bmp.isRecycled()) cs.bmp.recycle();
@@ -490,8 +575,9 @@ public final class WallpadTheme {
         if (text == null || text.isEmpty()) return;
         int slot = sizePx <= 140f ? 0 : 1;
         ClockSprite cs = clockSprites[slot];
-        String key = text + "|" + sizePx + "|" + strokeW + "|" + shadowDx + "|" + shadowDy + "|" + isNight;
-        if (!key.equals(cs.key) || cs.bmp == null || cs.bmp.isRecycled()) {
+        // Applying a palette already clears both sprites.
+        if (!text.equals(cs.text) || sizePx != cs.size || strokeW != cs.stroke
+                || shadowDx != cs.shadowX || shadowDy != cs.shadowY || cs.bmp == null || cs.bmp.isRecycled()) {
             clockShadowPaint.setTextSize(sizePx);
             clockShadowPaint.setTextAlign(Paint.Align.LEFT);
             clockStrokePaint.setTextSize(sizePx);
@@ -526,7 +612,11 @@ public final class WallpadTheme {
             cs.canvas.drawText(text, padL + shadowDx, bmpBaselineY + shadowDy, clockShadowPaint);
             cs.canvas.drawText(text, padL, bmpBaselineY, clockStrokePaint);
             cs.canvas.drawText(text, padL, bmpBaselineY, clockFillPaint);
-            cs.key = key;
+            cs.text = text;
+            cs.size = sizePx;
+            cs.stroke = strokeW;
+            cs.shadowX = shadowDx;
+            cs.shadowY = shadowDy;
             cs.w = bmpW;
             cs.h = bmpH;
             cs.padL = padL;

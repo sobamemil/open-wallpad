@@ -19,6 +19,7 @@ import java.util.Map;
  */
 final class LocalHttpCodec {
     static final int MAX_BODY_BYTES = 262144;
+    static final int MAX_THEME_UPLOAD_BYTES = 4 * 1024 * 1024;
     static final int MAX_HEADER_BYTES = 16384;
     static final String SESSION_COOKIE_NAME = "wp_session";
 
@@ -43,6 +44,10 @@ final class LocalHttpCodec {
     private LocalHttpCodec() {}
 
     static HttpRequest readRequest(InputStream raw) throws IOException {
+        return readRequest(raw, Config.FEATURE_THEME_PACKS);
+    }
+
+    static HttpRequest readRequest(InputStream raw, boolean themePacksEnabled) throws IOException {
         BufferedInputStream in = new BufferedInputStream(raw, 4096);
         String requestLine = readLine(in, MAX_HEADER_BYTES);
         if (requestLine == null || requestLine.isEmpty()) return null;
@@ -88,15 +93,23 @@ final class LocalHttpCodec {
         if (hasTransferEncoding) {
             throw new BadRequestException("Transfer-Encoding is not supported");
         }
+        // A disabled upload must not reserve a multi-megabyte body before returning 404.
+        if (!themePacksEnabled && "/api/themes/upload".equals(path)) {
+            return new HttpRequest(method, path, headers, new byte[0]);
+        }
         int contentLen = parsedContentLen > 0 ? parsedContentLen : 0;
-        if (contentLen > MAX_BODY_BYTES) {
-            throw new IllegalArgumentException("Request body exceeds 256 KB limit");
+        boolean isThemeUpload = "POST".equals(method) && "/api/themes/upload".equals(path);
+        int maxAllowed = isThemeUpload ? MAX_THEME_UPLOAD_BYTES : MAX_BODY_BYTES;
+        if (contentLen > maxAllowed) {
+            throw new IllegalArgumentException(isThemeUpload
+                    ? "Theme upload exceeds 4 MB limit"
+                    : "Request body exceeds 256 KB limit");
         }
         byte[] body = new byte[contentLen];
         int read = 0;
         while (read < contentLen) {
             int n = in.read(body, read, contentLen - read);
-            if (n < 0) break;
+            if (n < 0) throw new BadRequestException("Incomplete request body");
             read += n;
         }
         return new HttpRequest(method, path, headers, body);

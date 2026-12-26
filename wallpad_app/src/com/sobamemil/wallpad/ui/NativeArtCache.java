@@ -10,10 +10,13 @@ import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.Shader;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Process;
 import android.util.LruCache;
 
 import java.io.InputStream;
+import java.util.HashSet;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -65,14 +68,48 @@ public final class NativeArtCache {
         }
     };
 
-    private final ExecutorService bgExec = Executors.newSingleThreadExecutor();
+    private ExecutorService bgExec = Executors.newSingleThreadExecutor();
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final HashSet<String> pending = new HashSet<>();
+    private final Runnable onReady;
     private final AtomicInteger themeGen = new AtomicInteger(0);
     private final ColorMatrixColorFilter dayOffFilter = buildDimFilter(0.32f, 0.58f, 0.61f, 0.70f);
     private final ColorMatrixColorFilter nightOffFilter = buildDimFilter(0.25f, 0.30f, 0.34f, 0.45f);
     private Bitmap sleepNapCat = null;
 
-    public NativeArtCache(AssetManager assets) {
+    public NativeArtCache(AssetManager assets, Runnable onReady) {
         this.assets = assets;
+        this.onReady = onReady;
+    }
+
+    public void attach() {
+        if (bgExec.isShutdown()) bgExec = Executors.newSingleThreadExecutor();
+    }
+
+    public void detach() {
+        bgExec.shutdownNow();
+        trimMemory();
+    }
+
+    // Only UI misses use this queue. Prewarming already runs on the same worker.
+    private void loadAsync(String key, java.util.concurrent.Callable<?> load) {
+        if (bgExec.isShutdown() || !pending.add(key)) return;
+        int generation = themeGen.get();
+        bgExec.execute(() -> {
+            if (generation != themeGen.get()) return;
+            boolean loaded = false;
+            try {
+                loaded = load.call() != null;
+            } catch (Exception failed) {
+                android.util.Log.w("NativeArtCache", "Artwork unavailable", failed);
+            }
+            boolean ready = loaded;
+            main.post(() -> {
+                if (generation != themeGen.get()) return;
+                pending.remove(key);
+                if (ready) onReady.run();
+            });
+        });
     }
 
     private static ColorMatrixColorFilter buildDimFilter(float sat, float rScale, float gScale, float bScale) {
@@ -94,6 +131,12 @@ public final class NativeArtCache {
         BakedCard cached = cardCache.get(key);
         if (cached != null && cached.bitmap != null && !cached.bitmap.isRecycled()) {
             return cached;
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            if (!pending.contains(key)) {
+                loadAsync(key, () -> getBakedCard(assetName, slotW, slotH, baseColor, isNight, variant));
+            }
+            return null;
         }
         return bakeAndStore(key, assetName, slotW, slotH, baseColor, isNight);
     }
@@ -183,6 +226,10 @@ public final class NativeArtCache {
         if (cached != null && !cached.isRecycled()) {
             return cached;
         }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            if (!pending.contains(key)) loadAsync(key, () -> getBakedLightTile(assetName, on, isNight));
+            return null;
+        }
         return bakeLightTileAndStore(key, assetName, on, isNight);
     }
 
@@ -223,6 +270,8 @@ public final class NativeArtCache {
     }
 
     public void prewarmAllCardsAsync(final boolean isNight, final WallpadTheme th) {
+        if (bgExec.isShutdown()) return;
+        pending.clear();
         final int gen = themeGen.incrementAndGet();
         final int panelBg = th.bgPanel;
         final int panelAlt = th.bgPanelAlt;
@@ -255,7 +304,6 @@ public final class NativeArtCache {
                 }
 
                 // Stage 2: Staged prewarm of Tabs 2-5 so first switches never stall
-                try { Thread.sleep(500L); } catch (InterruptedException ignored) {}
                 if (themeGen.get() != gen) return;
                 getBakedCard("card_curtain.webp", 714, 280, panelBg, isNight, VARIANT_DEFAULT);
                 if (themeGen.get() != gen) return;
@@ -308,6 +356,7 @@ public final class NativeArtCache {
 
     public void trimMemory() {
         themeGen.incrementAndGet();
+        pending.clear();
         cardCache.evictAll();
         lightCache.evictAll();
     }

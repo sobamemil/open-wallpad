@@ -24,7 +24,7 @@ BRIDGE_TEST_FILES="$DIR/src/com/sobamemil/wallpad/WallpadBridgeServiceTest.java 
 javac --release 8 -Xlint:-options -encoding UTF-8 \
   -classpath "$OUT/empty" \
   -d "$OUT/test-classes" \
-  $STUB_JAVA_FILES "$APP_DIR/src/com/sobamemil/wallpad/WallpadBridgeService.java" "$APP_DIR/src/com/sobamemil/wallpad/SipIntercomBridge.java" $BRIDGE_TEST_FILES
+  $STUB_JAVA_FILES "$APP_DIR/src/com/sobamemil/wallpad/ThemePackManager.java" "$APP_DIR/src/com/sobamemil/wallpad/WallpadBridgeService.java" "$APP_DIR/src/com/sobamemil/wallpad/SipIntercomBridge.java" $BRIDGE_TEST_FILES
 
 java -cp "$OUT/test-classes" com.sobamemil.wallpad.WallpadBridgeServiceTest
 java -cp "$OUT/test-classes" com.sobamemil.wallpad.SipIntercomBridgeTest
@@ -41,11 +41,13 @@ javac --release 8 -Xlint:-options -encoding UTF-8 \
   -d "$OUT/universal-classes" \
   "$DIR/src/com/sobamemil/wallpad/UniversalWallpadTest.java" \
   "$DIR/src/com/sobamemil/wallpad/QrAndThemeTest.java" \
-  "$DIR/src/com/sobamemil/wallpad/CrashReporterTest.java"
+  "$DIR/src/com/sobamemil/wallpad/CrashReporterTest.java" \
+  "$DIR/src/com/sobamemil/wallpad/ThemePackTest.java"
 
 java -cp "$OUT/universal-classes:$OUT/json-stubs:$OUT/typecheck:$PLATFORM" com.sobamemil.wallpad.UniversalWallpadTest
 java -cp "$OUT/universal-classes:$OUT/json-stubs:$OUT/typecheck:$PLATFORM" com.sobamemil.wallpad.QrAndThemeTest
 java -cp "$OUT/universal-classes:$OUT/json-stubs:$OUT/typecheck:$PLATFORM" com.sobamemil.wallpad.CrashReporterTest
+java -cp "$OUT/universal-classes:$OUT/json-stubs:$OUT/typecheck:$PLATFORM" com.sobamemil.wallpad.ThemePackTest
 
 echo "[4/4] Running card JS regression tests..."
 REPO_ROOT="$(cd "$DIR/../.." && pwd)"

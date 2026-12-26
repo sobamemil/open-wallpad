@@ -512,6 +512,12 @@ public class UniversalWallpadTest {
                 pinRef[0] = pin.trim();
                 return null;
             }
+            @Override public JSONObject getThemesListJson() { return new JSONObject().put("activeTheme", "ligne_claire").put("themes", new JSONArray()); }
+            @Override public JSONObject uploadThemeZip(byte[] zipBytes) { return new JSONObject().put("ok", false).put("error", "stub"); }
+            @Override public boolean activateThemePack(String themeId) { return "ligne_claire".equals(themeId); }
+            @Override public boolean deleteThemePack(String themeId) { return false; }
+            @Override public String getWebThemePaletteCss() { return LocalConfigHtml.resolveThemePaletteCss("ligne_claire", "day"); }
+            @Override public JSONObject getWebThemePaletteMap() { return new JSONObject(); }
         };
 
         LocalConfigServer srv = new LocalConfigServer(host, InetAddress.getByName("127.0.0.1"), 0, true);
@@ -623,10 +629,10 @@ public class UniversalWallpadTest {
         check(!NetworkGuard.isAllowedMqttConfigHost("broker.example.com"), "Multi-label public domain rejected at config");
 
         // N1: LocalConfigServer pure subnet & eth0 isolation check
-        String[][] otherSubnets = new String[][] { new String[] { "10.1.27.10", "24" } };
+        String[][] otherSubnets = new String[][] { new String[] { "10.20.30.10", "24" } };
         check(LocalConfigServer.isRemoteAllowed("192.168.1.42", "192.168.1.5", 24, otherSubnets),
                 "wlan0 subnet peer allowed");
-        check(!LocalConfigServer.isRemoteAllowed("10.1.27.55", "192.168.1.5", 24, otherSubnets),
+        check(!LocalConfigServer.isRemoteAllowed("10.20.30.55", "192.168.1.5", 24, otherSubnets),
                 "eth0 apartment intranet peer rejected");
         check(!LocalConfigServer.isRemoteAllowed("8.8.8.8", "192.168.1.5", 24, otherSubnets),
                 "Public IP rejected");
@@ -665,6 +671,12 @@ public class UniversalWallpadTest {
             @Override public String getThemePack() { return "ligne_claire"; }
             @Override public String getEffTheme() { return "night"; }
             @Override public String setCustomSetupPin(String pin) { return Config.validateCustomSetupPin(pin); }
+            @Override public JSONObject getThemesListJson() { return new JSONObject().put("activeTheme", "ligne_claire").put("themes", new JSONArray()); }
+            @Override public JSONObject uploadThemeZip(byte[] zipBytes) { return new JSONObject().put("ok", false).put("error", "stub"); }
+            @Override public boolean activateThemePack(String themeId) { return "ligne_claire".equals(themeId); }
+            @Override public boolean deleteThemePack(String themeId) { return false; }
+            @Override public String getWebThemePaletteCss() { return LocalConfigHtml.resolveThemePaletteCss("ligne_claire", "night"); }
+            @Override public JSONObject getWebThemePaletteMap() { return new JSONObject(); }
         };
         LocalConfigServer srv = new LocalConfigServer(host, InetAddress.getByName("127.0.0.1"), 0, true);
         srv.startBlockingBind();
@@ -769,6 +781,12 @@ public class UniversalWallpadTest {
             @Override public String getThemePack() { return "ligne_claire"; }
             @Override public String getEffTheme() { return "day"; }
             @Override public String setCustomSetupPin(String pin) { return Config.validateCustomSetupPin(pin); }
+            @Override public JSONObject getThemesListJson() { return new JSONObject().put("activeTheme", "ligne_claire").put("themes", new JSONArray()); }
+            @Override public JSONObject uploadThemeZip(byte[] zipBytes) { return new JSONObject().put("ok", false).put("error", "stub"); }
+            @Override public boolean activateThemePack(String themeId) { return "ligne_claire".equals(themeId); }
+            @Override public boolean deleteThemePack(String themeId) { return false; }
+            @Override public String getWebThemePaletteCss() { return LocalConfigHtml.resolveThemePaletteCss("ligne_claire", "day"); }
+            @Override public JSONObject getWebThemePaletteMap() { return new JSONObject(); }
         };
         LocalConfigServer srv = new LocalConfigServer(host, InetAddress.getByName("127.0.0.1"), 0, true);
         srv.startBlockingBind();

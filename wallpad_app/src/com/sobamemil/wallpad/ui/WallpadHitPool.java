@@ -58,6 +58,9 @@ public final class WallpadHitPool {
     public static final int KIND_AUTO_UPDATE_TOGGLE = 57;
     public static final int KIND_FACTORY_RESET = 58;
     public static final int KIND_REMOTE_DOOR_TOGGLE = 59;
+    public static final int KIND_OPEN_QR_MODAL = 60;
+    public static final int KIND_CLOSE_QR_MODAL = 61;
+    public static final int KIND_THEME_PACK_SET = 62;
 
     public static final class HitBox {
         public int left;

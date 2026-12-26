@@ -45,6 +45,7 @@ public class WallpadBridgeService extends Service {
     private OpenMeteoWeatherClient openMeteoWeatherClient;
     private AppUpdater appUpdater;
     private LocalConfigServer localConfigServer;
+    private ThemePackManager themePackManager;
     private TtsAudioManager ttsAudioManager;
     private NativeElevatorSuppressor nativeElevatorSuppressor;
     private SipIntercomBridge sipIntercomBridge;
@@ -145,6 +146,101 @@ public class WallpadBridgeService extends Service {
 
     public LocalConfigServer getLocalConfigServer() {
         return localConfigServer;
+    }
+
+    public ThemePackManager getThemePackManager() {
+        return themePackManager;
+    }
+
+    public ThemePackManager.ThemePack getActiveThemePack() {
+        if (themePackManager == null || config == null) return null;
+        return themePackManager.getThemePack(config.getThemePack());
+    }
+
+    public JSONObject getThemesListJson() {
+        JSONObject res = new JSONObject();
+        try {
+            String activeId = config != null ? config.getThemePack() : Config.DEFAULT_THEME_PACK;
+            if (!ThemePackManager.BUILTIN_ID.equals(activeId)
+                    && (themePackManager == null || themePackManager.getThemePack(activeId) == null)) {
+                activeId = Config.DEFAULT_THEME_PACK;
+            }
+            res.put("ok", true);
+            res.put("activeTheme", activeId);
+            res.put("themes", themePackManager != null
+                    ? themePackManager.listAllThemesJson(activeId)
+                    : new org.json.JSONArray());
+            res.put("palette", getWebThemePaletteMap());
+        } catch (Exception ignored) {}
+        return res;
+    }
+
+    public JSONObject uploadThemeZip(byte[] zipBytes) {
+        JSONObject res = new JSONObject();
+        if (themePackManager == null) {
+            try { res.put("ok", false); res.put("error", "테마 저장소가 준비되지 않았습니다."); } catch (Exception ignored) {}
+            return res;
+        }
+        try {
+            ThemePackManager.ThemePack pack = themePackManager.installThemeZip(zipBytes);
+            config.setThemePack(pack.id);
+            scheduleUiNotify(0L);
+            res.put("ok", true);
+            res.put("theme", pack.toSummaryJson(true));
+            res.put("activeTheme", pack.id);
+            res.put("themes", themePackManager.listAllThemesJson(pack.id));
+            res.put("palette", getWebThemePaletteMap());
+        } catch (Exception e) {
+            try {
+                res.put("ok", false);
+                res.put("error", e.getMessage() != null ? e.getMessage() : "테마 팩 설치 실패");
+            } catch (Exception ignored) {}
+        }
+        return res;
+    }
+
+    public boolean activateThemePack(String themeId) {
+        if (!Config.FEATURE_THEME_PACKS || themeId == null || config == null) return false;
+        String clean = themeId.trim().toLowerCase(Locale.US);
+        if (!ThemePackManager.BUILTIN_ID.equals(clean)) {
+            if (themePackManager == null || themePackManager.getThemePack(clean) == null) {
+                return false;
+            }
+        }
+        config.setThemePack(clean);
+        scheduleUiNotify(0L);
+        return true;
+    }
+
+    public boolean deleteThemePack(String themeId) {
+        if (themePackManager == null || themeId == null) return false;
+        String clean = themeId.trim().toLowerCase(Locale.US);
+        boolean deleted = themePackManager.deleteTheme(clean);
+        if (deleted) {
+            if (clean.equals(config.getThemePack())) {
+                config.setThemePack(Config.DEFAULT_THEME_PACK);
+            }
+            scheduleUiNotify(0L);
+        }
+        return deleted;
+    }
+
+    public String getWebThemePaletteCss() {
+        String activeId = config != null ? config.getThemePack() : Config.DEFAULT_THEME_PACK;
+        String eff = resolveCurrentEffTheme();
+        if (themePackManager != null) {
+            return themePackManager.buildWebPaletteCss(activeId, eff);
+        }
+        return LocalConfigHtml.resolveThemePaletteCss(activeId, eff);
+    }
+
+    public JSONObject getWebThemePaletteMap() {
+        String activeId = config != null ? config.getThemePack() : Config.DEFAULT_THEME_PACK;
+        String eff = resolveCurrentEffTheme();
+        if (themePackManager != null) {
+            return themePackManager.buildWebPaletteMap(activeId, eff);
+        }
+        return new JSONObject();
     }
 
     public void checkAppUpdateNow() {
@@ -331,6 +427,9 @@ public class WallpadBridgeService extends Service {
         Log.i(TAG, "WallpadBridgeService onCreate");
 
         config = new Config(this);
+        if (Config.FEATURE_THEME_PACKS) {
+            themePackManager = new ThemePackManager(new java.io.File(getFilesDir(), "themes"));
+        }
         CrashReporter.install(getApplicationContext(), config, "init");
         CrashReporter.addBreadcrumb("service_start");
         CrashReporter.addBreadcrumb("mode=" + config.getConfigMode());
@@ -477,6 +576,12 @@ public class WallpadBridgeService extends Service {
             @Override public String getThemePack() { return config.getThemePack(); }
             @Override public String getEffTheme() { return WallpadBridgeService.this.resolveCurrentEffTheme(); }
             @Override public String setCustomSetupPin(String pin) { return WallpadBridgeService.this.setCustomSetupPin(pin); }
+            @Override public JSONObject getThemesListJson() { return WallpadBridgeService.this.getThemesListJson(); }
+            @Override public JSONObject uploadThemeZip(byte[] zipBytes) { return WallpadBridgeService.this.uploadThemeZip(zipBytes); }
+            @Override public boolean activateThemePack(String themeId) { return WallpadBridgeService.this.activateThemePack(themeId); }
+            @Override public boolean deleteThemePack(String themeId) { return WallpadBridgeService.this.deleteThemePack(themeId); }
+            @Override public String getWebThemePaletteCss() { return WallpadBridgeService.this.getWebThemePaletteCss(); }
+            @Override public JSONObject getWebThemePaletteMap() { return WallpadBridgeService.this.getWebThemePaletteMap(); }
         });
 
         config.setReloadListener(new Config.ReloadListener() {
@@ -625,7 +730,11 @@ public class WallpadBridgeService extends Service {
             root.put("ha", haRestClient.toJson());
             root.put("standaloneWeather", openMeteoWeatherClient != null ? openMeteoWeatherClient.toJson() : new JSONObject());
             root.put("customConfig", config.getCustomization() != null ? config.getCustomization().toJson() : new JSONObject());
-            root.put("appConfig", config.toSafeJson());
+            JSONObject appCfgJson = config.toSafeJson();
+            if (themePackManager != null) {
+                appCfgJson.put("installedThemes", themePackManager.listAllThemesJson(config.getThemePack()));
+            }
+            root.put("appConfig", appCfgJson);
             // Local UI snapshot only (NEVER published to MQTT)
             root.put("setupWebUrl", localConfigServer != null ? localConfigServer.getServerUrl() : "");
             root.put("setupPin", config.getSetupPin());

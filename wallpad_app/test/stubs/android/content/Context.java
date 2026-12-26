@@ -11,5 +11,9 @@ public class Context {
         };
     }
 
+    public java.io.File getFilesDir() {
+        return new java.io.File(System.getProperty("java.io.tmpdir", "/tmp"), "wallpad-test-files");
+    }
+
     public void sendBroadcast(Intent intent) {}
 }

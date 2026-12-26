@@ -536,4 +536,14 @@ public class MainActivity extends Activity implements WallpadBridgeService.UiLis
         WallpadBridgeService svc = WallpadBridgeService.getInstance();
         if (svc != null) svc.dismissPendingCrashReport();
     }
+
+    @Override public ThemePackManager.ThemePack getActiveThemePack() {
+        WallpadBridgeService svc = WallpadBridgeService.getInstance();
+        return svc != null ? svc.getActiveThemePack() : null;
+    }
+
+    @Override public boolean setThemePack(String themeId) {
+        WallpadBridgeService svc = WallpadBridgeService.getInstance();
+        return svc != null && svc.activateThemePack(themeId);
+    }
 }

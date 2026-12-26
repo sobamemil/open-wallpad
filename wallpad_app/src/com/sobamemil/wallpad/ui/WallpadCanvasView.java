@@ -1,6 +1,8 @@
 package com.sobamemil.wallpad.ui;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Rect;
 import android.os.SystemClock;
@@ -9,9 +11,15 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.widget.FrameLayout;
 
+import com.sobamemil.wallpad.Config;
+import com.sobamemil.wallpad.ThemePackManager;
+
 import org.json.JSONObject;
 
+import java.io.File;
 import java.util.Calendar;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Pure-native 7-child FrameLayout DisplayList host replacing monolithic full-screen redraws:
@@ -59,6 +67,8 @@ public final class WallpadCanvasView extends FrameLayout {
         void setStandbyMode(boolean standby);
         void sendPendingCrashReport();
         void dismissPendingCrashReport();
+        ThemePackManager.ThemePack getActiveThemePack();
+        boolean setThemePack(String themeId);
     }
 
     private final WallpadStateModel st;
@@ -75,7 +85,12 @@ public final class WallpadCanvasView extends FrameLayout {
     private final Calendar sigCal = Calendar.getInstance();
 
     private ActionDelegate delegate;
-    private String lastPrewarmNightKey = "";
+    private String prewarmedPack;
+    private boolean prewarmedNight;
+    private Bitmap customHeroBitmap = null;
+    private String customHeroKey = "";
+    private ExecutorService heroExec;
+    private final android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private boolean logNextDrawMs = false;
     private String pendingSwitchLogTab = "";
 
@@ -83,7 +98,7 @@ public final class WallpadCanvasView extends FrameLayout {
         super(ctx);
         this.st = stateModel;
         this.th = new WallpadTheme(ctx.getAssets());
-        this.art = new NativeArtCache(ctx.getAssets());
+        this.art = new NativeArtCache(ctx.getAssets(), this::onArtworkReady);
         setWillNotDraw(true);
         setClickable(false);
         setFocusable(false);
@@ -115,6 +130,12 @@ public final class WallpadCanvasView extends FrameLayout {
         addView(overlayView, new FrameLayout.LayoutParams(1920, 1080));
     }
 
+    private void onArtworkReady() {
+        for (TabSurfaceView tab : tabViews) tab.hasDrawnSig = false;
+        homeLightsView.hasDrawnSig = false;
+        refreshVisibleSurfaces(currentMinuteKey());
+    }
+
     public void setActionDelegate(ActionDelegate d) {
         this.delegate = d;
     }
@@ -122,6 +143,7 @@ public final class WallpadCanvasView extends FrameLayout {
     public void trimMemory() {
         art.trimMemory();
         th.recycleClockSprites();
+        recycleCustomHeroBitmap();
         for (int i = 0; i < tabViews.length; i++) {
             tabViews[i].hasDrawnSig = false;
         }
@@ -129,6 +151,95 @@ public final class WallpadCanvasView extends FrameLayout {
         topBarView.hasDrawnSig = false;
         overlayView.hasDrawnSig = false;
         syncChildVisibility();
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        art.attach();
+        onStateUpdated();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        art.detach();
+        prewarmedPack = null;
+        recycleCustomHeroBitmap();
+        if (heroExec != null) {
+            heroExec.shutdownNow();
+            heroExec = null;
+        }
+        super.onDetachedFromWindow();
+    }
+
+    private void recycleCustomHeroBitmap() {
+        customHeroKey = "";
+        if (customHeroBitmap != null) {
+            if (!customHeroBitmap.isRecycled()) customHeroBitmap.recycle();
+            customHeroBitmap = null;
+        }
+    }
+
+    private void syncCustomHeroBitmap(ThemePackManager.ThemePack pack, boolean night) {
+        final File target = pack == null ? null : (night
+                ? (pack.heroNightFile != null ? pack.heroNightFile : pack.heroDayFile)
+                : (pack.heroDayFile != null ? pack.heroDayFile : pack.heroNightFile));
+        final String key = (pack == null || target == null)
+                ? ""
+                : (pack.id + "|" + (night ? "n" : "d") + "|" + target.getAbsolutePath() + ":" + target.lastModified());
+        if (key.equals(customHeroKey)) return;
+        customHeroKey = key;
+        if (target == null) {
+            if (customHeroBitmap != null) {
+                if (!customHeroBitmap.isRecycled()) customHeroBitmap.recycle();
+                customHeroBitmap = null;
+            }
+            return;
+        }
+        if (heroExec == null) heroExec = Executors.newSingleThreadExecutor();
+        heroExec.execute(new Runnable() {
+            @Override
+            public void run() {
+                Bitmap decoded = decodeHeroFileBounded(target, 1920, 1080);
+                final Bitmap result = decoded;
+                mainHandler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (key != customHeroKey) {
+                            if (result != null && !result.isRecycled()) result.recycle();
+                            return;
+                        }
+                        Bitmap prev = customHeroBitmap;
+                        customHeroBitmap = result;
+                        if (prev != null && prev != result && !prev.isRecycled()) prev.recycle();
+                        tabViews[0].hasDrawnSig = false;
+                        overlayView.hasDrawnSig = false;
+                        syncThemeAndScene();
+                        refreshVisibleSurfaces(currentMinuteKey());
+                    }
+                });
+            }
+        });
+    }
+
+    private static Bitmap decodeHeroFileBounded(File file, int maxW, int maxH) {
+        try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(file.getAbsolutePath(), bounds);
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+            int sample = 1;
+            while ((bounds.outWidth / sample) > maxW || (bounds.outHeight / sample) > maxH) {
+                sample *= 2;
+            }
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inSampleSize = sample;
+            opts.inPreferredConfig = Bitmap.Config.RGB_565;
+            opts.inScaled = false;
+            return BitmapFactory.decodeFile(file.getAbsolutePath(), opts);
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     private int currentMinuteKey() {
@@ -210,34 +321,41 @@ public final class WallpadCanvasView extends FrameLayout {
         String eff = st.resolveEffectiveTheme();
         boolean night = "night".equals(eff);
         st.effTheme = eff;
-        if (th.isNight != night) {
-            th.setNight(night);
+        ThemePackManager.ThemePack pack = Config.FEATURE_THEME_PACKS && delegate != null ? delegate.getActiveThemePack() : null;
+        String activePackId = pack != null ? pack.id : Config.DEFAULT_THEME_PACK;
+        if (th.isNight != night || !activePackId.equals(th.activePackId)) {
+            th.applyThemePack(pack, night);
         }
-        String nightKey = String.valueOf(night);
-        if (!nightKey.equals(lastPrewarmNightKey)) {
-            boolean hadPrevTheme = !lastPrewarmNightKey.isEmpty();
-            lastPrewarmNightKey = nightKey;
+        if (Config.FEATURE_THEME_PACKS && isAttachedToWindow()) syncCustomHeroBitmap(pack, night);
+
+        if (night != prewarmedNight || !activePackId.equals(prewarmedPack)) {
+            boolean hadPrevTheme = prewarmedPack != null;
+            prewarmedPack = activePackId;
+            prewarmedNight = night;
             if (hadPrevTheme) {
                 art.trimMemory();
-                int activeIdx = tabIndexOf(st.activeTab);
+                topBarView.hasDrawnSig = false;
                 for (int i = 0; i < tabViews.length; i++) {
-                    if (i != activeIdx) {
-                        tabViews[i].hasDrawnSig = false;
+                    tabViews[i].hasDrawnSig = false;
+                    if (i != tabIndexOf(st.activeTab)) {
                         tabViews[i].setVisibility(View.INVISIBLE);
                     }
                 }
-                if (activeIdx != 0) {
-                    homeLightsView.hasDrawnSig = false;
+                homeLightsView.hasDrawnSig = false;
+                if (tabIndexOf(st.activeTab) != 0) {
                     homeLightsView.setVisibility(View.INVISIBLE);
                 }
                 overlayView.hasDrawnSig = false;
             }
-            art.prewarmAllCardsAsync(night, th);
+            if (!th.hideDefaultArt) {
+                art.prewarmAllCardsAsync(night, th);
+            }
         }
 
         WallpadStateModel.WeatherFx fx = st.resolveWeatherFx(eff);
         String glMode = "hidden";
-        if (!st.sleepActive && st.activeModal == WallpadStateModel.MODAL_NONE) {
+        boolean hasCustomHero = (customHeroBitmap != null && !customHeroBitmap.isRecycled());
+        if (!hasCustomHero && !st.sleepActive && st.activeModal == WallpadStateModel.MODAL_NONE) {
             if (st.standbyActive) glMode = "standby";
             else if ("home".equals(st.activeTab)) glMode = "hero";
         }
@@ -495,12 +613,12 @@ public final class WallpadCanvasView extends FrameLayout {
 
         @Override
         protected void onDraw(Canvas canvas) {
-            long t0 = SystemClock.elapsedRealtimeNanos();
+            long t0 = Log.isLoggable(TAG, Log.DEBUG) ? SystemClock.elapsedRealtimeNanos() : 0L;
             hits.reset();
             canvas.save();
             canvas.translate(0f, -TOP_BAR_H);
             if (tabIndex == 0) {
-                tabRenderer.drawHomeTab(canvas, th, art, icons, st, hits, pressedIdx);
+                tabRenderer.drawHomeTab(canvas, th, art, icons, st, hits, pressedIdx, customHeroBitmap);
             } else if (tabIndex == 1) {
                 tabRenderer.drawLightsTab(canvas, th, art, icons, st, hits, pressedIdx);
             } else if (tabIndex == 2) {
@@ -518,6 +636,7 @@ public final class WallpadCanvasView extends FrameLayout {
             if (expected) {
                 logNextDrawMs = false;
             }
+            if (t0 == 0L) return;
             float drawMs = (SystemClock.elapsedRealtimeNanos() - t0) / 1_000_000f;
             Log.d(TAG, String.format("NATIVE_TAB_DRAW tab=%s expected=%b draw_ms=%.2f", tabKey, expected, drawMs));
         }
@@ -668,7 +787,7 @@ public final class WallpadCanvasView extends FrameLayout {
 
         @Override
         protected void onDraw(Canvas canvas) {
-            long t0 = SystemClock.elapsedRealtimeNanos();
+            long t0 = Log.isLoggable(TAG, Log.DEBUG) ? SystemClock.elapsedRealtimeNanos() : 0L;
             hits.reset();
             canvas.save();
             canvas.translate(-WallpadTabRenderer.HOME_LIGHTS_L, -WallpadTabRenderer.HOME_LIGHTS_T);
@@ -676,6 +795,7 @@ public final class WallpadCanvasView extends FrameLayout {
             canvas.restore();
             drawnSig = st.computeHomeLightsSig();
             hasDrawnSig = true;
+            if (t0 == 0L) return;
             float drawMs = (SystemClock.elapsedRealtimeNanos() - t0) / 1_000_000f;
             Log.d(TAG, String.format("NATIVE_HOME_LIGHTS_DRAW draw_ms=%.2f", drawMs));
         }
@@ -815,7 +935,7 @@ public final class WallpadCanvasView extends FrameLayout {
             if (st.sleepActive) {
                 tabRenderer.drawSleepOverlay(canvas, th, art, icons, st, hits);
             } else if (st.standbyActive) {
-                tabRenderer.drawStandbyOverlay(canvas, th, st, hits);
+                tabRenderer.drawStandbyOverlay(canvas, th, st, hits, customHeroBitmap);
                 modalRenderer.drawBanners(canvas, th, icons, st, hits, pressedIdx);
             } else {
                 // When a modal covers Home and GL hides, fill HERO_INNER so zero hole shows through
@@ -1046,6 +1166,32 @@ public final class WallpadCanvasView extends FrameLayout {
                 syncThemeAndScene();
                 refreshVisibleSurfaces(currentMinuteKey());
                 break;
+            case WallpadHitPool.KIND_OPEN_QR_MODAL:
+                st.activeModal = WallpadStateModel.MODAL_QR_SETUP;
+                syncThemeAndScene();
+                refreshVisibleSurfaces(currentMinuteKey());
+                break;
+            case WallpadHitPool.KIND_CLOSE_QR_MODAL:
+                st.activeModal = WallpadStateModel.MODAL_SETTINGS;
+                syncThemeAndScene();
+                refreshVisibleSurfaces(currentMinuteKey());
+                break;
+            case WallpadHitPool.KIND_THEME_PACK_SET: {
+                if (!Config.FEATURE_THEME_PACKS) break;
+                String nextId = h.arg1;
+                String nextName = (h.arg2 != null && !h.arg2.isEmpty()) ? h.arg2 : nextId;
+                if (nextId != null && !nextId.isEmpty() && delegate != null && delegate.setThemePack(nextId)) {
+                    JSONObject appCfg = st.appConfigObj();
+                    if (appCfg != null) { try { appCfg.put("themePack", nextId); } catch (Exception ignored) {} }
+                    syncThemeAndScene();
+                    st.showToast("테마 적용: " + nextName, false);
+                    refreshVisibleSurfaces(currentMinuteKey());
+                } else {
+                    st.showToast("테마를 적용할 수 없습니다.", true);
+                    refreshVisibleSurfaces(currentMinuteKey());
+                }
+                break;
+            }
             case WallpadHitPool.KIND_QUICK_LIGHT: {
                 int idx = h.intArg;
                 if (idx < 0 || idx >= st.regQuickLights.size()) break;
@@ -1217,7 +1363,11 @@ public final class WallpadCanvasView extends FrameLayout {
                 if (delegate != null) {
                     String nextPin = delegate.regenerateSetupPin();
                     if (st.snapshot != null) { try { st.snapshot.put("setupPin", nextPin); } catch (Exception ignored) {} }
-                    st.showToast("새 웹 설정 PIN: " + nextPin, false);
+                    if (st.activeModal == WallpadStateModel.MODAL_QR_SETUP) {
+                        st.showToast("새 웹 설정 PIN: " + nextPin, false);
+                    } else {
+                        st.showToast("새 PIN이 발급되었습니다. 'QR · PIN 보기'에서 확인하세요.", false);
+                    }
                 }
                 refreshVisibleSurfaces(currentMinuteKey());
                 break;

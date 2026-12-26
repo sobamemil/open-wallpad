@@ -35,6 +35,8 @@ class OpenMeteoWeatherClient {
 }
 
 class Config {
+    static final boolean FEATURE_THEME_PACKS = false;
+    static final String DEFAULT_THEME_PACK = "ligne_claire";
     interface ReloadListener {
         void onConfigReloaded();
     }
@@ -86,6 +88,7 @@ class Config {
     String regenerateSetupPin() { setupPin = "592014"; return setupPin; }
     String resetToDefaults() { setupPin = "246813"; return setupPin; }
     String getThemePack() { return "ligne_claire"; }
+    void setThemePack(String pack) {}
     String setCustomSetupPin(String pin) { return "123456".equals(pin) ? "연속된 숫자의 PIN은 사용할 수 없습니다." : null; }
     boolean isRemoteDoorUnlockEnabled() { return remoteDoorUnlockEnabled; }
     void setRemoteDoorUnlockEnabled(boolean enabled) { remoteDoorUnlockEnabled = enabled; }
@@ -565,12 +568,22 @@ class LocalConfigServer {
         String getThemePack();
         String getEffTheme();
         String setCustomSetupPin(String pin);
+        JSONObject getThemesListJson();
+        JSONObject uploadThemeZip(byte[] zipBytes);
+        boolean activateThemePack(String themeId);
+        boolean deleteThemePack(String themeId);
+        String getWebThemePaletteCss();
+        JSONObject getWebThemePaletteMap();
     }
     LocalConfigServer(HostAdapter host) {}
     void start() {}
     void stop() {}
     void clearAuthStateAndLockout() {}
     String getServerUrl() { return ""; }
+}
+
+class LocalConfigHtml {
+    static String resolveThemePaletteCss(String themePack, String effTheme) { return ""; }
 }
 
 class MainActivity {}

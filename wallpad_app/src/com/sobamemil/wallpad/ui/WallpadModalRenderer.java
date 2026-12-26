@@ -3,12 +3,13 @@ package com.sobamemil.wallpad.ui;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 
+import com.sobamemil.wallpad.Config;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
-import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
@@ -18,6 +19,18 @@ import java.util.Locale;
  * Outlets modal, Safety Confirm modal). Zero hardcoded personal entity IDs.
  */
 public final class WallpadModalRenderer {
+    private static final String[] TH_KEYS = {"auto", "day", "night"};
+    private static final String[] TH_LBLS = {"자동(해·달)", "주간 고정", "야간 고정"};
+    private static final int[] SB_SECS = {60, 90, 180, 0};
+    private static final String[] SB_LBLS = {"60초", "90초", "3분", "끄기"};
+    private static final int[] DAY_VALS = {60, 80, 100};
+    private static final int[] NIGHT_VALS = {40, 65, 85};
+    private static final String[] SM_KEYS = {"dim_clock", "screen_off", "off"};
+    private static final String[] SM_LBLS = {"초저휘도 시계", "화면 끄기", "끄기"};
+    private static final String[] S_NAMES = {"PAM · MQTT", "HA · 날씨", "엘리베이터", "앱 버전"};
+    private static final String[] P_TITLES = {"현재 날씨", "실외 바람", "습도 · 구름", "자외선 지수", "대기질 등급", "실외 미세먼지"};
+
+    private final SimpleDateFormat forecastDate = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
     private String cachedQrUrl = "";
     private boolean[][] cachedQrMatrix = null;
 
@@ -107,12 +120,16 @@ public final class WallpadModalRenderer {
         } else if (st.activeModal == WallpadStateModel.MODAL_CONFIRM) {
             hits.add(0, 0, 1920, 1080, WallpadHitPool.KIND_CONFIRM_CANCEL, null, null, 0, true, false, false);
             drawConfirmModal(c, th, icons, st, hits, pressedIdx);
+        } else if (st.activeModal == WallpadStateModel.MODAL_QR_SETUP) {
+            hits.add(0, 0, 1920, 1080, WallpadHitPool.KIND_CLOSE_QR_MODAL, null, null, 0, true, false, false);
+            drawQrSetupModal(c, th, st, hits, pressedIdx);
         }
     }
 
     private void drawSettingsModal(Canvas c, WallpadTheme th, WallpadStateModel st,
                                    WallpadHitPool hits, int pressedIdx) {
-        int ml = 420, mt = 88, mr = 1500, mb = 992;
+        int mt = Config.FEATURE_THEME_PACKS ? 88 : 148;
+        int ml = 420, mr = 1500, mb = 1080 - mt;
         th.drawBox(c, ml, mt, mr, mb, th.bgPanel, 4, 8);
         hits.add(ml, mt, mr, mb, WallpadHitPool.KIND_NONE, null, null, 0, false, false, false);
 
@@ -140,60 +157,52 @@ public final class WallpadModalRenderer {
         c.drawText("주간 · 야간 테마", b1l + 16f, b1t + 26f, lp);
         String thBadge = "day".equals(st.themeMode) ? "주간 고정" : ("night".equals(st.themeMode) ? "야간 고정" : "자동 전환");
         th.drawComicBadgeRight(c, b1r - 16, b1t + 10, thBadge, th.badgeBg, th.textPrimary, false);
-        String[] thKeys = {"auto", "day", "night"};
-        String[] thLbls = {"자동(해·달)", "주간 고정", "야간 고정"};
         for (int i = 0; i < 3; i++) {
             int bl = b1l + 16 + i * 160;
-            boolean act = thKeys[i].equals(st.themeMode);
-            th.drawComicButton(c, bl, b1t + 44, bl + 150, b1t + 80, thLbls[i],
+            boolean act = TH_KEYS[i].equals(st.themeMode);
+            th.drawComicButton(c, bl, b1t + 44, bl + 150, b1t + 80, TH_LBLS[i],
                     act ? th.bgOchre : th.bgPanel, act ? th.ochreInk : th.textPrimary, 13f, pressedIdx == hits.count, true);
-            hits.add(bl, b1t + 44, bl + 150, b1t + 80, WallpadHitPool.KIND_THEME_SET, thKeys[i], null, 0, false, true, true);
+            hits.add(bl, b1t + 44, bl + 150, b1t + 80, WallpadHitPool.KIND_THEME_SET, TH_KEYS[i], null, 0, false, true, true);
         }
 
         int b2l = b1r + 16, b2r = mr - 28;
         th.drawBox(c, b2l, b1t, b2r, b1b, th.bgPanelAlt, 2, 0);
         c.drawText("대기 시계 자동 전환", b2l + 16f, b1t + 26f, lp);
         th.drawComicBadgeRight(c, b2r - 16, b1t + 10, standbySec == 0 ? "끄기" : (standbySec + "초"), th.badgeBg, th.textPrimary, true);
-        int[] sbSecs = {60, 90, 180, 0};
-        String[] sbLbls = {"60초", "90초", "3분", "끄기"};
         for (int i = 0; i < 4; i++) {
             int bl = b2l + 16 + i * 120;
-            boolean act = standbySec == sbSecs[i];
-            th.drawComicButton(c, bl, b1t + 44, bl + 112, b1t + 80, sbLbls[i],
+            boolean act = standbySec == SB_SECS[i];
+            th.drawComicButton(c, bl, b1t + 44, bl + 112, b1t + 80, SB_LBLS[i],
                     act ? th.bgOchre : th.bgPanel, act ? th.ochreInk : th.textPrimary, 13f, pressedIdx == hits.count, true);
-            hits.add(bl, b1t + 44, bl + 112, b1t + 80, WallpadHitPool.KIND_STANDBY_SEC, null, null, sbSecs[i], false, true, true);
+            hits.add(bl, b1t + 44, bl + 112, b1t + 80, WallpadHitPool.KIND_STANDBY_SEC, null, null, SB_SECS[i], false, true, true);
         }
 
         int b3t = b1b + 14, b3b = b3t + 226;
         th.drawBox(c, b1l, b3t, b1r, b3b, th.bgPanelAlt, 2, 0);
         c.drawText("화면 밝기 (주간 / 야간)", b1l + 16f, b3t + 26f, lp);
         th.drawComicBadgeRight(c, b1r - 16, b3t + 10, "주 " + dayB + "% · 야 " + nightB + "%", th.badgeBg, th.textPrimary, true);
-        int[] dayVals = {60, 80, 100};
         for (int i = 0; i < 3; i++) {
             int bl = b1l + 16 + i * 160;
-            boolean act = dayB == dayVals[i];
-            th.drawComicButton(c, bl, b3t + 44, bl + 150, b3t + 78, "주간 " + dayVals[i] + "%",
+            boolean act = dayB == DAY_VALS[i];
+            th.drawComicButton(c, bl, b3t + 44, bl + 150, b3t + 78, "주간 " + DAY_VALS[i] + "%",
                     act ? th.bgOchre : th.bgPanel, act ? th.ochreInk : th.textPrimary, 13f, pressedIdx == hits.count, true);
-            hits.add(bl, b3t + 44, bl + 150, b3t + 78, WallpadHitPool.KIND_BRIGHT_DAY, null, null, dayVals[i], false, true, true);
+            hits.add(bl, b3t + 44, bl + 150, b3t + 78, WallpadHitPool.KIND_BRIGHT_DAY, null, null, DAY_VALS[i], false, true, true);
         }
-        int[] nightVals = {40, 65, 85};
         for (int i = 0; i < 3; i++) {
             int bl = b1l + 16 + i * 160;
-            boolean act = nightB == nightVals[i];
-            th.drawComicButton(c, bl, b3t + 86, bl + 150, b3t + 120, "야간 " + nightVals[i] + "%",
+            boolean act = nightB == NIGHT_VALS[i];
+            th.drawComicButton(c, bl, b3t + 86, bl + 150, b3t + 120, "야간 " + NIGHT_VALS[i] + "%",
                     act ? th.bgOchre : th.bgPanel, act ? th.ochreInk : th.textPrimary, 13f, pressedIdx == hits.count, true);
-            hits.add(bl, b3t + 86, bl + 150, b3t + 120, WallpadHitPool.KIND_BRIGHT_NIGHT, null, null, nightVals[i], false, true, true);
+            hits.add(bl, b3t + 86, bl + 150, b3t + 120, WallpadHitPool.KIND_BRIGHT_NIGHT, null, null, NIGHT_VALS[i], false, true, true);
         }
         c.drawText("취침 시간 (23:00–06:00)", b1l + 16f, b3t + 154f, lp);
         th.drawComicBadgeRight(c, b1r - 16, b3t + 138, sleepLabel, th.badgeBg, th.textPrimary, false);
-        String[] smKeys = {"dim_clock", "screen_off", "off"};
-        String[] smLbls = {"초저휘도 시계", "화면 끄기", "끄기"};
         for (int i = 0; i < 3; i++) {
             int bl = b1l + 16 + i * 160;
-            boolean act = smKeys[i].equals(sleepMode);
-            th.drawComicButton(c, bl, b3t + 174, bl + 150, b3t + 208, smLbls[i],
+            boolean act = SM_KEYS[i].equals(sleepMode);
+            th.drawComicButton(c, bl, b3t + 174, bl + 150, b3t + 208, SM_LBLS[i],
                     act ? th.bgOchre : th.bgPanel, act ? th.ochreInk : th.textPrimary, 13f, pressedIdx == hits.count, true);
-            hits.add(bl, b3t + 174, bl + 150, b3t + 208, WallpadHitPool.KIND_SLEEP_MODE, smKeys[i], null, 0, false, true, true);
+            hits.add(bl, b3t + 174, bl + 150, b3t + 208, WallpadHitPool.KIND_SLEEP_MODE, SM_KEYS[i], null, 0, false, true, true);
         }
 
         th.drawBox(c, b2l, b3t, b2r, b3b, th.bgPanelAlt, 2, 0);
@@ -218,16 +227,15 @@ public final class WallpadModalRenderer {
                 !isSunHi ? th.bgOchre : th.bgPanel, !isSunHi ? th.ochreInk : th.textPrimary, 13f, pressedIdx == hits.count, true);
         hits.add(b2l + 257, b3t + 86, b2r - 16, b3t + 120, WallpadHitPool.KIND_VOICE_PROFILE, "ko-KR-InJoonNeural", null, 0, false, true, true);
 
-        // Phone Web Setup URL + 4-digit PIN inside voice box bottom
-        String webUrl = st.getSetupWebUrl();
-        String setupPin = st.getSetupPin();
+        // Phone Web Setup (QR & PIN intentionally hidden behind explicit button)
         c.drawText("스마트폰 웹 설정 (Wi-Fi 전용)", b2l + 16f, b3t + 154f, lp);
-        th.drawComicBadgeRight(c, b2r - 16, b3t + 138, "PIN " + setupPin, th.bgOchre, th.ochreInk, true);
-        th.drawBox(c, b2l + 16, b3t + 174, b2r - 134, b3t + 208, th.bgPanel, 2, 0);
-        Paint uP = th.setupText(14f, th.textPrimary, true, true, Paint.Align.LEFT);
-        th.drawEllipsized(c, webUrl.isEmpty() ? "Wi-Fi(wlan0) 연결 대기 중..." : webUrl, b2l + 26f, th.centerBaseline(b3t + 191f, uP), 310f, uP, false);
-        th.drawComicButton(c, b2r - 124, b3t + 174, b2r - 16, b3t + 208, "PIN 변경", th.bgCoral, th.textPrimary, 13f, pressedIdx == hits.count, true);
-        hits.add(b2r - 124, b3t + 174, b2r - 16, b3t + 208, WallpadHitPool.KIND_PIN_REGEN, null, null, 0, false, true, true);
+        th.drawComicBadgeRight(c, b2r - 16, b3t + 138, "PIN ••••••", th.badgeBg, th.textSecondary, true);
+        th.drawComicButton(c, b2l + 16, b3t + 174, b2l + 247, b3t + 208, "QR · PIN 보기",
+                th.bgOchre, th.ochreInk, 13f, pressedIdx == hits.count, true);
+        hits.add(b2l + 16, b3t + 174, b2l + 247, b3t + 208, WallpadHitPool.KIND_OPEN_QR_MODAL, null, null, 0, true, true, true);
+        th.drawComicButton(c, b2l + 257, b3t + 174, b2r - 16, b3t + 208, "PIN 재발급",
+                th.bgCoral, th.textPrimary, 13f, pressedIdx == hits.count, true);
+        hits.add(b2l + 257, b3t + 174, b2r - 16, b3t + 208, WallpadHitPool.KIND_PIN_REGEN, null, null, 0, false, true, true);
 
         drawSettingsUpdaterAndStatus(c, th, st, hits, pressedIdx, b1l, b2r, b3b + 14, mb - 22);
     }
@@ -274,7 +282,6 @@ public final class WallpadModalRenderer {
         boolean wOk = conn != null && conn.optBoolean("weatherOnline", false);
         boolean evOk = conn != null && conn.optBoolean("elevator", false);
 
-        String[] sNames = {"PAM · MQTT", "HA · 날씨", "엘리베이터", "앱 버전"};
         String[] sVals = {
                 (pamOk ? "PAM 정상" : "PAM 대기") + " / " + (mqttOk ? "ON" : "OFF"),
                 (st.isStandaloneMode() ? "단독" : (haOk ? "연동" : "대기")) + " / " + (wOk ? "날씨 정상" : "대기"),
@@ -292,7 +299,7 @@ public final class WallpadModalRenderer {
             int rl = left + 16 + i * (cw + 10), rr = rl + cw, rt = sTop + 42, rb = sTop + 76;
             th.drawBox(c, rl, rt, rr, rb, th.bgPanel, 2, 0);
             Paint skP = th.setupText(12f, th.textMuted, false, false, Paint.Align.LEFT);
-            c.drawText(sNames[i], rl + 10f, th.centerBaseline((rt + rb) * 0.5f, skP), skP);
+            c.drawText(S_NAMES[i], rl + 10f, th.centerBaseline((rt + rb) * 0.5f, skP), skP);
             Paint svP = th.setupText(12f, sCols[i], true, true, Paint.Align.RIGHT);
             c.drawText(sVals[i], rr - 10f, th.centerBaseline((rt + rb) * 0.5f, svP), svP);
         }
@@ -304,7 +311,15 @@ public final class WallpadModalRenderer {
         hits.add(right - 322, sTop + 8, right - 152, sTop + 36, WallpadHitPool.KIND_REMOTE_DOOR_TOGGLE, null, null, 0, false, true, true);
         th.drawComicButton(c, right - 142, sTop + 8, right - 16, sTop + 36, "설정 초기화", th.bgCoral, th.textPrimary, 12f, pressedIdx == hits.count, true);
         hits.add(right - 142, sTop + 8, right - 16, sTop + 36, WallpadHitPool.KIND_FACTORY_RESET, null, null, 0, false, true, true);
-        drawSetupQrStrip(c, th, st, left + 16, sTop + 86, right - 16, aY - 12);
+        int infoTop = sTop + 86, infoBottom = aY - 12;
+        if (Config.FEATURE_THEME_PACKS) {
+            drawThemePackSelectorStrip(c, th, st, hits, pressedIdx, left + 16, infoTop, right - 16, infoBottom);
+        } else {
+            th.drawBox(c, left + 16, infoTop, right - 16, infoBottom, th.bgPanel, 2, 0);
+            Paint hint = th.setupRegular(15f, th.textSecondary, false, Paint.Align.CENTER);
+            c.drawText("스마트폰으로 설정하려면 위의 ‘QR · PIN 보기’를 누르고 홈 Wi-Fi에서 접속하세요.",
+                    (left + right) * 0.5f, th.centerBaseline((infoTop + infoBottom) * 0.5f, hint), hint);
+        }
         th.drawComicButton(c, left + 16, aY, left + 340, aB, "연결 및 예보 새로고침", th.bgOchre, th.ochreInk, 13f, pressedIdx == hits.count, true);
         hits.add(left + 16, aY, left + 340, aB, WallpadHitPool.KIND_NAMED_ACT, "reconnect-all", null, 0, false, true, true);
         if (st.hasNativeVendorHome()) {
@@ -318,54 +333,146 @@ public final class WallpadModalRenderer {
         }
     }
 
-    private void drawSetupQrStrip(Canvas c, WallpadTheme th, WallpadStateModel st, int l, int t, int r, int b) {
-        String webUrl = st.getSetupWebUrl();
+    private void drawThemePackSelectorStrip(Canvas c, WallpadTheme th, WallpadStateModel st,
+                                            WallpadHitPool hits, int pressedIdx,
+                                            int l, int t, int r, int b) {
         th.drawBox(c, l, t, r, b, th.bgPanel, 2, 0);
-        int boxH = b - t;
-        if (webUrl == null || webUrl.isEmpty()) {
-            Paint eP = th.setupText(14f, th.textMuted, false, false, Paint.Align.CENTER);
-            c.drawText("Wi-Fi(wlan0) 연결 시 스마트폰 웹 설정 QR 코드가 표시됩니다.", (l + r) * 0.5f, th.centerBaseline((t + b) * 0.5f, eP), eP);
-            return;
-        }
-        if (!webUrl.equals(cachedQrUrl) || cachedQrMatrix == null) {
-            try {
-                cachedQrMatrix = QrCodeEncoder.encode(webUrl, QrCodeEncoder.EcLevel.M);
-                cachedQrUrl = webUrl;
-            } catch (Exception ignored) {
-                cachedQrMatrix = null;
-                cachedQrUrl = "";
+        String activeId = st.getActiveThemePackId();
+        JSONObject appCfg = st.appConfigObj();
+        JSONArray installed = appCfg != null ? appCfg.optJSONArray("installedThemes") : null;
+        int totalCount = (installed != null && installed.length() > 0) ? installed.length() : 1;
+        int shown = Math.min(4, totalCount);
+
+        Paint titleP = th.setupText(14f, th.textPrimary, true, false, Paint.Align.LEFT);
+        c.drawText("설치된 테마 팩", l + 16f, t + 28f, titleP);
+        th.drawComicBadgeRight(c, r - 16, t + 12, totalCount + "개 설치됨", th.badgeBg, th.textSecondary, true);
+
+        int innerL = l + 16, innerR = r - 16, gap = 12;
+        int cardW = (innerR - innerL - gap * 3) / 4;
+        int cardT = t + 48, cardB = b - 42;
+        for (int i = 0; i < shown; i++) {
+            String id = "ligne_claire";
+            String name = "기본 (리뉴 클레르)";
+            int sw1 = 0xFFFAF6EB, sw2 = 0xFFFFFFFF, sw3 = 0xFFF7DF75;
+            if (installed != null && i < installed.length()) {
+                JSONObject item = installed.optJSONObject(i);
+                if (item != null) {
+                    id = item.optString("id", id);
+                    name = item.optString("name", id);
+                    sw1 = com.sobamemil.wallpad.ThemePackManager.parseHexColor(item.optString("bgCanvas", ""), sw1);
+                    sw2 = com.sobamemil.wallpad.ThemePackManager.parseHexColor(item.optString("bgPanel", ""), sw2);
+                    sw3 = com.sobamemil.wallpad.ThemePackManager.parseHexColor(item.optString("bgOchre", ""), sw3);
+                }
             }
+            boolean isAct = id.equals(activeId);
+            int cl = innerL + i * (cardW + gap);
+            int cr = cl + cardW;
+            boolean pr = pressedIdx == hits.count;
+            int off = pr ? 2 : 0;
+            th.drawBox(c, cl + off, cardT + off, cr + off, cardB + off,
+                    isAct ? th.bgOchre : th.bgPanelAlt, isAct ? 3 : 2, pr ? 0 : 2);
+            // Mini swatch squares
+            int sx = cl + 14 + off, sy = cardT + 18 + off;
+            for (int k = 0; k < 3; k++) {
+                th.fillPaint.setColor(k == 0 ? sw1 : (k == 1 ? sw2 : sw3));
+                c.drawRect(sx + k * 24, sy, sx + k * 24 + 18, sy + 18, th.fillPaint);
+                th.strokePaint.setColor(th.ink);
+                th.strokePaint.setStrokeWidth(2f);
+                c.drawRect(sx + k * 24, sy, sx + k * 24 + 18, sy + 18, th.strokePaint);
+            }
+            if (isAct) {
+                th.drawComicBadgeRight(c, cr - 12 + off, cardT + 14 + off, "적용 중", th.badgeBg, th.textPrimary, false);
+            }
+            Paint nmP = th.setupText(15f, isAct ? th.ochreInk : th.textPrimary, true, false, Paint.Align.LEFT);
+            th.drawEllipsized(c, name, cl + 14f + off, cardB - 36f + off, cardW - 28f, nmP, false);
+            Paint stP = th.setupRegular(12f, isAct ? th.ochreInk : th.textMuted, false, Paint.Align.LEFT);
+            c.drawText(isAct ? "현재 사용 중" : "터치해 적용", cl + 14f + off, cardB - 14f + off, stP);
+            hits.add(cl, cardT, cr, cardB, WallpadHitPool.KIND_THEME_PACK_SET, id, name, i, false, true, true);
         }
-        int qrSide = Math.min(boxH - 16, 168);
-        int qrLeft = l + 14;
-        int qrTop = t + (boxH - qrSide) / 2;
-        if (cachedQrMatrix != null) {
-            int n = cachedQrMatrix.length;
-            int quiet = 4;
-            int totalModules = n + quiet * 2;
-            int modPx = Math.max(1, qrSide / totalModules);
-            int drawnSide = modPx * totalModules;
-            int ox = qrLeft + (qrSide - drawnSide) / 2;
-            int oy = qrTop + (qrSide - drawnSide) / 2;
-            th.fillPaint.setColor(WallpadTheme.WHITE);
-            c.drawRect(ox, oy, ox + drawnSide, oy + drawnSide, th.fillPaint);
-            th.fillPaint.setColor(0xFF000000);
-            for (int row = 0; row < n; row++) {
-                boolean[] line = cachedQrMatrix[row];
-                int py = oy + (row + quiet) * modPx;
-                for (int col = 0; col < n; col++) {
-                    if (line[col]) {
-                        int px = ox + (col + quiet) * modPx;
-                        c.drawRect(px, py, px + modPx, py + modPx, th.fillPaint);
+
+        Paint hintP = th.setupRegular(12f, th.textSecondary, false, Paint.Align.LEFT);
+        c.drawText("스마트폰 웹 설정(:8090)에서 .wptheme 팩 추가 가능", l + 16f, b - 14f, hintP);
+    }
+
+    private void drawQrSetupModal(Canvas c, WallpadTheme th, WallpadStateModel st,
+                                  WallpadHitPool hits, int pressedIdx) {
+        int ml = 500, mt = 230, mr = 1420, mb = 850;
+        th.drawBox(c, ml, mt, mr, mb, th.bgPanel, 4, 8);
+        hits.add(ml, mt, mr, mb, WallpadHitPool.KIND_NONE, null, null, 0, false, false, false);
+
+        th.drawComicTag(c, ml + 28, mt + 24, "스마트폰 웹 설정 (홈 Wi-Fi 전용)", th.bgOchre, th.ochreInk);
+        th.drawComicButton(c, mr - 98, mt + 22, mr - 28, mt + 58, "닫기",
+                th.bgPanel, th.textPrimary, 13f, pressedIdx == hits.count, true);
+        hits.add(mr - 98, mt + 22, mr - 28, mt + 58, WallpadHitPool.KIND_CLOSE_QR_MODAL, null, null, 0, true, true, true);
+
+        String webUrl = st.getSetupWebUrl();
+        int qrSide = 296;
+        int qrLeft = ml + 36;
+        int qrTop = mt + 114;
+        th.drawBox(c, qrLeft - 8, qrTop - 8, qrLeft + qrSide + 8, qrTop + qrSide + 8, WallpadTheme.WHITE, 3, 4);
+
+        if (webUrl == null || webUrl.isEmpty()) {
+            Paint eP = th.setupText(14f, 0xFF555555, true, false, Paint.Align.CENTER);
+            c.drawText("Wi-Fi(wlan0) 연결 대기 중", qrLeft + qrSide * 0.5f, th.centerBaseline(qrTop + qrSide * 0.5f, eP), eP);
+        } else {
+            if (!webUrl.equals(cachedQrUrl) || cachedQrMatrix == null) {
+                try {
+                    cachedQrMatrix = QrCodeEncoder.encode(webUrl, QrCodeEncoder.EcLevel.M);
+                    cachedQrUrl = webUrl;
+                } catch (Exception ignored) {
+                    cachedQrMatrix = null;
+                    cachedQrUrl = "";
+                }
+            }
+            if (cachedQrMatrix != null) {
+                int n = cachedQrMatrix.length;
+                int quiet = 4;
+                int totalModules = n + quiet * 2;
+                int modPx = Math.max(1, qrSide / totalModules);
+                int drawnSide = modPx * totalModules;
+                int ox = qrLeft + (qrSide - drawnSide) / 2;
+                int oy = qrTop + (qrSide - drawnSide) / 2;
+                th.fillPaint.setColor(WallpadTheme.WHITE);
+                c.drawRect(ox, oy, ox + drawnSide, oy + drawnSide, th.fillPaint);
+                th.fillPaint.setColor(0xFF000000);
+                for (int row = 0; row < n; row++) {
+                    boolean[] line = cachedQrMatrix[row];
+                    int py = oy + (row + quiet) * modPx;
+                    for (int col = 0; col < n; col++) {
+                        if (line[col]) {
+                            int px = ox + (col + quiet) * modPx;
+                            c.drawRect(px, py, px + modPx, py + modPx, th.fillPaint);
+                        }
                     }
                 }
             }
         }
-        float tx = qrLeft + qrSide + 24f;
-        c.drawText("스마트폰 카메라로 QR 스캔 (홈 Wi-Fi 전용)", tx, t + 44f, th.setupText(16f, th.textPrimary, true, false, Paint.Align.LEFT));
-        th.drawEllipsized(c, webUrl, tx, t + 78f, (r - tx) - 20f, th.setupText(18f, th.accentSky, true, true, Paint.Align.LEFT), false);
-        c.drawText("접속 PIN: " + st.getSetupPin() + "  (보안상 QR 코드에는 PIN이 포함되지 않습니다)", tx, t + 114f, th.setupText(14f, th.textPrimary, true, true, Paint.Align.LEFT));
-        c.drawText("브라우저가 열리면 위 PIN을 입력해 기기·날씨·HA·업데이트를 설정하세요.", tx, t + 144f, th.setupRegular(13f, th.textSecondary, false, Paint.Align.LEFT));
+
+        int tx = ml + 372;
+        int tr = mr - 36;
+        Paint lblP = th.setupText(15f, th.textSecondary, true, false, Paint.Align.LEFT);
+        c.drawText("1. 스마트폰으로 QR 스캔 또는 주소 접속", tx, mt + 132f, lblP);
+        th.drawBox(c, tx, mt + 148, tr, mt + 210, th.bgInset, 2, 0);
+        Paint urlP = th.setupText(20f, th.accentSky, true, true, Paint.Align.LEFT);
+        th.drawEllipsized(c, (webUrl == null || webUrl.isEmpty()) ? "Wi-Fi(wlan0) 연결 대기 중..." : webUrl,
+                tx + 18f, th.centerBaseline(mt + 179f, urlP), (tr - tx) - 36f, urlP, false);
+
+        c.drawText("2. 브라우저에 아래 접속 PIN 입력", tx, mt + 258f, lblP);
+        th.drawBox(c, tx, mt + 274, tr, mt + 362, th.bgOchre, 3, 4);
+        Paint pinP = th.setupText(36f, th.ochreInk, true, true, Paint.Align.CENTER);
+        c.drawText("접속 PIN: " + st.getSetupPin(), (tx + tr) * 0.5f, th.centerBaseline(mt + 318f, pinP), pinP);
+
+        Paint noteP = th.setupRegular(14f, th.textSecondary, false, Paint.Align.LEFT);
+        c.drawText("QR 코드에는 PIN이 포함되지 않습니다.", tx, mt + 402f, noteP);
+        c.drawText("사용 후 창을 닫아 주세요.", tx, mt + 428f, noteP);
+
+        int btnT = mb - 88, btnB = mb - 34;
+        th.drawComicButton(c, ml + 36, btnT, ml + 320, btnB, "PIN 즉시 재발급",
+                th.bgCoral, th.textPrimary, 16f, pressedIdx == hits.count, false);
+        hits.add(ml + 36, btnT, ml + 320, btnB, WallpadHitPool.KIND_PIN_REGEN, null, null, 0, false, true, false);
+        th.drawComicButton(c, mr - 260, btnT, mr - 36, btnB, "닫기",
+                th.bgOchre, th.ochreInk, 16f, pressedIdx == hits.count, false);
+        hits.add(mr - 260, btnT, mr - 36, btnB, WallpadHitPool.KIND_CLOSE_QR_MODAL, null, null, 0, true, true, false);
     }
 
     private void drawWeatherModal(Canvas c, WallpadTheme th, NativeIcons icons, WallpadStateModel st,
@@ -385,7 +492,6 @@ public final class WallpadModalRenderer {
         String hum = (wa != null && wa.has("humidity")) ? String.valueOf((int) Math.round(wa.optDouble("humidity", 0))) : "--";
         String uv = (wa != null && wa.has("uv_index")) ? WallpadStateModel.formatNum(wa.optDouble("uv_index", 0)) : "--";
 
-        String[] pTitles = {"현재 날씨", "실외 바람", "습도 · 구름", "자외선 지수", "대기질 등급", "실외 미세먼지"};
         String[] pVals = {
                 w.temp + "° " + w.cond,
                 WallpadStateModel.formatNum(fx.windMs) + " m/s · " + fx.bearingKo,
@@ -399,7 +505,7 @@ public final class WallpadModalRenderer {
             int pl = ml + 28 + i * (pw + 12);
             th.drawBox(c, pl, pt, pl + pw, pb, th.bgInset, 2, 0);
             Paint lbP = th.setupText(12f, th.textMuted, false, false, Paint.Align.LEFT);
-            c.drawText(pTitles[i], pl + 12f, pt + 24f, lbP);
+            c.drawText(P_TITLES[i], pl + 12f, pt + 24f, lbP);
             Paint vP = th.setupText(18f, th.textPrimary, true, true, Paint.Align.LEFT);
             th.drawEllipsized(c, pVals[i], pl + 12f, pt + 52f, pw - 20f, vP, false);
         }
@@ -407,7 +513,6 @@ public final class WallpadModalRenderer {
         JSONObject fc = st.resolveForecastsObj();
         JSONArray hourly = st.optArr(fc, "hourly");
         JSONArray daily = st.optArr(fc, "daily");
-        SimpleDateFormat isoParse = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm", Locale.US);
 
         Paint secP = th.setupText(14f, th.textPrimary, true, false, Paint.Align.LEFT);
         c.drawText("시간별 예보 (3시간 간격)", ml + 28f, mt + 174f, secP);
@@ -425,15 +530,10 @@ public final class WallpadModalRenderer {
                 th.drawBox(c, cl, ct, cl + cw, cb, th.bgPanelAlt, 2, 0);
                 String dt = item.optString("datetime", "");
                 String hLbl = "+" + (hi * 3) + "h";
-                try {
-                    if (dt.length() >= 16) {
-                        Date d = isoParse.parse(dt.substring(0, 16));
-                        Calendar hc = Calendar.getInstance();
-                        hc.setTime(d);
-                        int hh = hc.get(Calendar.HOUR_OF_DAY);
-                        hLbl = (hh < 10 ? "0" : "") + hh + "시";
-                    }
-                } catch (Exception ignored) {}
+                if (dt.length() >= 16 && dt.charAt(10) == 'T' && dt.charAt(13) == ':'
+                        && Character.isDigit(dt.charAt(11)) && Character.isDigit(dt.charAt(12))) {
+                    hLbl = dt.substring(11, 13) + "시";
+                }
                 String cond = item.optString("condition", "");
                 String hTemp = item.has("temperature") ? WallpadStateModel.formatNum(item.optDouble("temperature", 0)) : "--";
                 double rain = item.optDouble("precipitation", 0.0);
@@ -447,6 +547,7 @@ public final class WallpadModalRenderer {
             }
         }
 
+        secP = th.setupText(14f, th.textPrimary, true, false, Paint.Align.LEFT);
         c.drawText("주간 예보 (오늘 · 이번 주)", ml + 28f, mt + 402f, secP);
         int dLen = daily != null ? Math.min(7, daily.length()) : 0;
         if (dLen == 0) {
@@ -464,9 +565,8 @@ public final class WallpadModalRenderer {
                 String dtStr = item.optString("datetime", "");
                 if (di >= 2 && dtStr.length() >= 10) {
                     try {
-                        Date dd = new SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(dtStr.substring(0, 10));
-                        Calendar dc = Calendar.getInstance();
-                        dc.setTime(dd);
+                        forecastDate.parse(dtStr);
+                        Calendar dc = forecastDate.getCalendar();
                         dLbl = (dc.get(Calendar.MONTH) + 1) + "/" + dc.get(Calendar.DAY_OF_MONTH)
                                 + "(" + WallpadStateModel.WEEKDAYS_KO[dc.get(Calendar.DAY_OF_WEEK) - 1] + ")";
                     } catch (Exception ignored) {}

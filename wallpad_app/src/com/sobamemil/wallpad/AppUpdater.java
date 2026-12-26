@@ -562,6 +562,20 @@ public class AppUpdater {
     }
 
     private void launchInteractiveInstall(File apkFile) {
+        if (android.os.Build.VERSION.SDK_INT < 26) {
+            int allowed = 0;
+            try {
+                allowed = android.provider.Settings.Secure.getInt(
+                        context.getContentResolver(),
+                        android.provider.Settings.Secure.INSTALL_NON_MARKET_APPS, 0);
+            } catch (Exception ignored) {}
+            if (allowed != 1) {
+                lastError = "알 수 없는 출처 허용 필요 (ADB 1회 설정)";
+                statusMessage = "알 수 없는 출처 허용 필요";
+                notifyListener();
+                return;
+            }
+        }
         Uri uri = ApkFileProvider.buildApkUri(apkFile.getName());
         Intent intent = new Intent(Intent.ACTION_INSTALL_PACKAGE);
         intent.setDataAndType(uri, APK_MIME_TYPE);

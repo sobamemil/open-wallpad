@@ -31,6 +31,7 @@ public final class WallpadStateModel {
     public static final int MODAL_WEATHER = 2;
     public static final int MODAL_OUTLETS = 4;
     public static final int MODAL_CONFIRM = 5;
+    public static final int MODAL_QR_SETUP = 6;
 
     public static final String[] TAB_ORDER = {"home", "lights", "climate", "entry", "energy"};
     public static final String[] WEEKDAYS_KO = {"일", "월", "화", "수", "목", "금", "토"};
@@ -411,6 +412,13 @@ public final class WallpadStateModel {
 
     public String getSetupPin() {
         return snapshot != null ? snapshot.optString("setupPin", "----") : "----";
+    }
+
+    public String getActiveThemePackId() {
+        if (!com.sobamemil.wallpad.Config.FEATURE_THEME_PACKS) return com.sobamemil.wallpad.Config.DEFAULT_THEME_PACK;
+        JSONObject ac = appConfigObj();
+        String id = ac != null ? ac.optString("themePack", com.sobamemil.wallpad.Config.DEFAULT_THEME_PACK) : com.sobamemil.wallpad.Config.DEFAULT_THEME_PACK;
+        return (id == null || id.trim().isEmpty()) ? com.sobamemil.wallpad.Config.DEFAULT_THEME_PACK : id.trim();
     }
 
     public boolean getMainSwitchOn() {
@@ -1454,6 +1462,7 @@ public final class WallpadStateModel {
         h = mix(h, minuteKey);
         h = mixStr(h, effTheme);
         h = mixStr(h, themeMode);
+        h = mixStr(h, getActiveThemePackId());
         h = mixStr(h, activeTab);
         h = mix(h, isPersonHome() ? 1L : 0L);
         h = mix(h, isUpdateAvailable() ? 1L : 0L);
@@ -1476,6 +1485,7 @@ public final class WallpadStateModel {
     public long computeHomeLightsSig() {
         long h = 0x9e3779b97f4a7c15L;
         h = mixStr(h, effTheme);
+        h = mixStr(h, getActiveThemePackId());
         List<LightItem> allLights = buildAllLightItems();
         h = mix(h, allLights.size());
         for (int i = 0; i < allLights.size(); i++) if (allLights.get(i).on) h = mix(h, i + 1);
@@ -1495,6 +1505,7 @@ public final class WallpadStateModel {
     public long computeStandbyOverlaySig(int minuteKey) {
         long h = 0x6a09e667f3bcc909L;
         h = mixStr(h, effTheme);
+        h = mixStr(h, getActiveThemePackId());
         h = mix(h, sleepActive ? 1L : 0L);
         h = mix(h, standbyActive ? 1L : 0L);
         h = mix(h, minuteKey);
@@ -1513,6 +1524,7 @@ public final class WallpadStateModel {
         long h = 0x243f6a8885a308d3L;
         h = mixStr(h, tab);
         h = mixStr(h, effTheme);
+        h = mixStr(h, getActiveThemePackId());
         h = mix(h, minuteKey);
         h = mix(h, snapshot != null ? snapshot.hashCode() : 0L);
         h = mix(h, getMainSwitchOn() ? 1L : 0L);

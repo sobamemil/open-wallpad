@@ -63,6 +63,12 @@ public class LocalConfigServer {
         String getThemePack();
         String getEffTheme();
         String setCustomSetupPin(String pin);
+        JSONObject getThemesListJson();
+        JSONObject uploadThemeZip(byte[] zipBytes);
+        boolean activateThemePack(String themeId);
+        boolean deleteThemePack(String themeId);
+        String getWebThemePaletteCss();
+        JSONObject getWebThemePaletteMap();
     }
 
     private final HostAdapter host;
@@ -77,6 +83,12 @@ public class LocalConfigServer {
     private final AtomicLong lockoutUntilMs = new AtomicLong(0L);
     private final AtomicBoolean hardLocked = new AtomicBoolean(false);
     private final Object authLock = new Object();
+
+    private volatile boolean themePacksEnabled = Config.FEATURE_THEME_PACKS;
+
+    void setThemePacksEnabled(boolean enabled) {
+        themePacksEnabled = enabled;
+    }
 
     private volatile boolean running = false;
     private volatile ServerSocket serverSocket;
@@ -160,9 +172,21 @@ public class LocalConfigServer {
     }
 
     static int validatePostCsrfHeaders(Map<String, String> headers, String boundIp, int port, boolean loopbackTestMode) {
+        return validatePostCsrfHeaders(headers, "", boundIp, port, loopbackTestMode);
+    }
+
+    static int validatePostCsrfHeaders(Map<String, String> headers, String path, String boundIp, int port, boolean loopbackTestMode) {
         String ct = headers != null ? headers.get("content-type") : null;
-        if (ct == null || !ct.trim().toLowerCase(Locale.US).startsWith("application/json")) {
-            return 415;
+        String ctLower = ct == null ? "" : ct.trim().toLowerCase(Locale.US);
+        boolean isThemeUpload = "/api/themes/upload".equals(path);
+        if (isThemeUpload) {
+            if (!ctLower.startsWith("application/octet-stream") && !ctLower.startsWith("application/zip")) {
+                return 415;
+            }
+        } else {
+            if (!ctLower.startsWith("application/json")) {
+                return 415;
+            }
         }
         String secFetch = headers.get("sec-fetch-site");
         if (secFetch != null && !secFetch.trim().isEmpty()) {
@@ -381,14 +405,15 @@ public class LocalConfigServer {
                         LocalHttpCodec.errorJson("홈 Wi-Fi(wlan0) 내부망에서만 접속할 수 있습니다."));
                 return;
             }
-            LocalHttpCodec.HttpRequest req = LocalHttpCodec.readRequest(socket.getInputStream());
+            boolean showThemePacks = themePacksEnabled;
+            LocalHttpCodec.HttpRequest req = LocalHttpCodec.readRequest(socket.getInputStream(), showThemePacks);
             if (req == null) return;
             if (!isAllowedHostHeader(req.headers.get("host"), boundIp, actualPort)) {
                 LocalHttpCodec.sendJson(socket.getOutputStream(), 403, "Forbidden",
                         LocalHttpCodec.errorJson("허용되지 않은 Host 헤더입니다."));
                 return;
             }
-            routeRequest(req, socket.getOutputStream());
+            routeRequest(req, socket.getOutputStream(), showThemePacks);
         } catch (LocalHttpCodec.BadRequestException badHttp) {
             try {
                 LocalHttpCodec.sendJson(socket.getOutputStream(), 400, "Bad Request",
@@ -409,12 +434,19 @@ public class LocalConfigServer {
         }
     }
 
-    private void routeRequest(LocalHttpCodec.HttpRequest req, OutputStream out) throws IOException {
+    private void routeRequest(LocalHttpCodec.HttpRequest req, OutputStream out, boolean showThemePacks) throws IOException {
+        if (!showThemePacks && ("/api/themes".equals(req.path) || req.path.startsWith("/api/themes/"))) {
+            LocalHttpCodec.sendJson(out, 404, "Not Found", LocalHttpCodec.errorJson("Not Found"));
+            return;
+        }
         if ("POST".equals(req.method)) {
-            int csrfErr = validatePostCsrfHeaders(req.headers, boundIp, actualPort, loopbackTestMode);
+            int csrfErr = validatePostCsrfHeaders(req.headers, req.path, boundIp, actualPort, loopbackTestMode);
             if (csrfErr == 415) {
+                String msg = "/api/themes/upload".equals(req.path)
+                        ? "Content-Type: application/octet-stream 또는 application/zip 헤더가 필요합니다."
+                        : "Content-Type: application/json 헤더가 필요합니다.";
                 LocalHttpCodec.sendJson(out, 415, "Unsupported Media Type",
-                        LocalHttpCodec.errorJson("Content-Type: application/json 헤더가 필요합니다."));
+                        LocalHttpCodec.errorJson(msg));
                 return;
             }
             if (csrfErr == 403) {
@@ -424,7 +456,10 @@ public class LocalConfigServer {
             }
         }
         if ("GET".equals(req.method) && "/".equals(req.path)) {
-            byte[] html = LocalConfigHtml.renderIndexHtml(safeVersion(), host.getThemePack(), host.getEffTheme()).getBytes(StandardCharsets.UTF_8);
+            byte[] html = LocalConfigHtml.renderIndexHtml(
+                    safeVersion(), showThemePacks ? host.getThemePack() : Config.DEFAULT_THEME_PACK,
+                    host.getEffTheme(), showThemePacks ? host.getWebThemePaletteCss() : null, showThemePacks)
+                    .getBytes(StandardCharsets.UTF_8);
             LocalHttpCodec.sendResponse(out, 200, "OK", "text/html; charset=utf-8", html, null);
             return;
         }
@@ -448,7 +483,7 @@ public class LocalConfigServer {
                     LocalHttpCodec.SESSION_COOKIE_NAME + "=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0");
             return;
         }
-        if (!isKnownProtectedRoute(req.method, req.path)) {
+        if (!isKnownProtectedRoute(req.method, req.path, showThemePacks)) {
             LocalHttpCodec.sendJson(out, 404, "Not Found", LocalHttpCodec.errorJson("Not Found"));
             return;
         }
@@ -462,21 +497,24 @@ public class LocalConfigServer {
             LocalHttpCodec.sendJson(out, 401, "Unauthorized", LocalHttpCodec.errorJson("PIN 인증이 필요합니다."));
             return;
         }
-        handleProtectedRoute(req, out);
+        handleProtectedRoute(req, out, showThemePacks);
     }
 
-    private static boolean isKnownProtectedRoute(String method, String path) {
+    private static boolean isKnownProtectedRoute(String method, String path, boolean showThemePacks) {
         if ("GET".equals(method)) {
             return "/api/state".equals(path) || "/api/ha/catalog".equals(path)
                     || "/api/updater/status".equals(path) || "/api/backup".equals(path)
-                    || "/api/diagnostics".equals(path) || "/api/crash".equals(path);
+                    || "/api/diagnostics".equals(path) || "/api/crash".equals(path)
+                    || (showThemePacks && "/api/themes".equals(path));
         }
         if ("POST".equals(method)) {
             return "/api/config".equals(path) || "/api/devices".equals(path)
                     || "/api/updater/check".equals(path) || "/api/updater/install".equals(path)
                     || "/api/restore".equals(path) || "/api/pin/regenerate".equals(path)
                     || "/api/pin/custom".equals(path) || "/api/reset".equals(path)
-                    || "/api/crash/send".equals(path) || "/api/crash/clear".equals(path);
+                    || "/api/crash/send".equals(path) || "/api/crash/clear".equals(path)
+                    || (showThemePacks && ("/api/themes/upload".equals(path)
+                    || "/api/themes/activate".equals(path) || "/api/themes/delete".equals(path)));
         }
         return false;
     }
@@ -485,7 +523,7 @@ public class LocalConfigServer {
         LocalHttpCodec.sendJson(out, code, reason, body);
     }
 
-    private void handleProtectedRoute(LocalHttpCodec.HttpRequest req, OutputStream out) throws IOException {
+    private void handleProtectedRoute(LocalHttpCodec.HttpRequest req, OutputStream out, boolean showThemePacks) throws IOException {
         if ("GET".equals(req.method) && "/api/state".equals(req.path)) {
             JSONObject res = new JSONObject();
             LocalHttpCodec.putSafe(res, "ok", Boolean.TRUE);
@@ -494,10 +532,42 @@ public class LocalConfigServer {
             LocalHttpCodec.putSafe(res, "updater", host.getUpdaterStatusJson());
             LocalHttpCodec.putSafe(res, "version", safeVersion());
             LocalHttpCodec.putSafe(res, "webUrl", getServerUrl());
-            LocalHttpCodec.putSafe(res, "themePack", host.getThemePack());
+            LocalHttpCodec.putSafe(res, "themePack", showThemePacks ? host.getThemePack() : Config.DEFAULT_THEME_PACK);
             LocalHttpCodec.putSafe(res, "effTheme", host.getEffTheme());
+            JSONObject pal = showThemePacks ? host.getWebThemePaletteMap() : null;
+            if (pal != null) LocalHttpCodec.putSafe(res, "themePalette", pal);
             LocalHttpCodec.putSafe(res, "presets", LocalHttpCodec.buildCityPresetsJson());
             sendJsonResp(out, 200, "OK", res); return;
+        }
+        if ("GET".equals(req.method) && "/api/themes".equals(req.path)) {
+            JSONObject res = buildThemesResponse();
+            sendJsonResp(out, 200, "OK", res); return;
+        }
+        if ("POST".equals(req.method) && "/api/themes/upload".equals(req.path)) {
+            JSONObject up = host.uploadThemeZip(req.body);
+            if (up == null || !up.optBoolean("ok", false)) {
+                sendJsonResp(out, 400, "Bad Request", up != null ? up : LocalHttpCodec.errorJson("테마 팩 설치 실패"));
+                return;
+            }
+            sendJsonResp(out, 200, "OK", up); return;
+        }
+        if ("POST".equals(req.method) && "/api/themes/activate".equals(req.path)) {
+            JSONObject body = LocalHttpCodec.parseJsonBody(req.body);
+            String id = body != null ? body.optString("id", "").trim() : "";
+            if (id.isEmpty() || !host.activateThemePack(id)) {
+                sendJsonResp(out, 400, "Bad Request", LocalHttpCodec.errorJson("존재하지 않거나 허용되지 않은 테마 ID입니다."));
+                return;
+            }
+            sendJsonResp(out, 200, "OK", buildThemesResponse()); return;
+        }
+        if ("POST".equals(req.method) && "/api/themes/delete".equals(req.path)) {
+            JSONObject body = LocalHttpCodec.parseJsonBody(req.body);
+            String id = body != null ? body.optString("id", "").trim() : "";
+            if (id.isEmpty() || !host.deleteThemePack(id)) {
+                sendJsonResp(out, 400, "Bad Request", LocalHttpCodec.errorJson("기본 테마는 삭제할 수 없거나 존재하지 않는 테마입니다."));
+                return;
+            }
+            sendJsonResp(out, 200, "OK", buildThemesResponse()); return;
         }
         if ("GET".equals(req.method) && "/api/ha/catalog".equals(req.path)) { sendJsonResp(out, 200, "OK", host.getHaCatalogJson()); return; }
         if ("GET".equals(req.method) && "/api/updater/status".equals(req.path)) { sendJsonResp(out, 200, "OK", host.getUpdaterStatusJson()); return; }
@@ -656,6 +726,17 @@ public class LocalConfigServer {
         String token = sb.toString();
         sessions.put(token, Long.valueOf(now + SESSION_TTL_MS));
         return token;
+    }
+
+    private JSONObject buildThemesResponse() {
+        JSONObject base = host.getThemesListJson();
+        JSONObject res = base != null ? base : new JSONObject();
+        LocalHttpCodec.putSafe(res, "ok", Boolean.TRUE);
+        if (!res.has("activeTheme")) LocalHttpCodec.putSafe(res, "activeTheme", host.getThemePack());
+        if (!res.has("themes")) LocalHttpCodec.putSafe(res, "themes", new org.json.JSONArray());
+        JSONObject pal = themePacksEnabled ? host.getWebThemePaletteMap() : null;
+        if (pal != null) LocalHttpCodec.putSafe(res, "palette", pal);
+        return res;
     }
 
     private String safeVersion() {

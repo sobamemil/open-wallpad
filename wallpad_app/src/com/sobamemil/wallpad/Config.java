@@ -62,6 +62,7 @@ public class Config {
     private static final String KEY_SETUP_PIN = "cfg_setup_pin";
     private static final String KEY_THEME_PACK = "cfg_theme_pack";
     private static final String KEY_CUSTOMIZATION_JSON = "cfg_customization_json";
+    public static final boolean FEATURE_THEME_PACKS = false;
     public static final String DEFAULT_THEME_PACK = "ligne_claire";
     public static final String DEFAULT_GITHUB_REPO = "sobamemil/open-wallpad";
 
@@ -432,15 +433,16 @@ public class Config {
     }
 
     public String getThemePack() {
+        if (!FEATURE_THEME_PACKS) return DEFAULT_THEME_PACK;
         String raw = prefs.getString(KEY_THEME_PACK, DEFAULT_THEME_PACK);
         return (raw == null || raw.trim().isEmpty()) ? DEFAULT_THEME_PACK : raw.trim().toLowerCase(Locale.US);
     }
 
     public void setThemePack(String pack) {
+        if (!FEATURE_THEME_PACKS) return;
         String clean = (pack == null || pack.trim().isEmpty()) ? DEFAULT_THEME_PACK : pack.trim().toLowerCase(Locale.US);
-        if (!clean.matches("^[a-z0-9_]{2,32}$")) clean = DEFAULT_THEME_PACK;
+        if (!clean.matches("^[a-z0-9][a-z0-9_-]{1,31}$")) clean = DEFAULT_THEME_PACK;
         prefs.edit().putString(KEY_THEME_PACK, clean).apply();
-        notifyReloadListeners();
     }
 
     /**
@@ -838,9 +840,9 @@ public class Config {
         if (update.has("remoteDoorUnlockEnabled") && !isWebWritableConfigKey("remoteDoorUnlockEnabled")) {
             Log.w(TAG, "Ignored remoteDoorUnlockEnabled in Web API config update (physical touchscreen only)");
         }
-        if (update.has("themePack")) {
+        if (FEATURE_THEME_PACKS && update.has("themePack")) {
             String tp = update.optString("themePack", DEFAULT_THEME_PACK).trim().toLowerCase(Locale.US);
-            if (tp.matches("^[a-z0-9_]{2,32}$")) ed.putString(KEY_THEME_PACK, tp);
+            if (tp.matches("^[a-z0-9][a-z0-9_-]{1,31}$")) ed.putString(KEY_THEME_PACK, tp);
         }
         if (update.has("standbyTimeoutSec")) {
             int sec = update.optInt("standbyTimeoutSec", getStandbyTimeoutSec());

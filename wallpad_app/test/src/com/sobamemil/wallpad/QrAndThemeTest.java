@@ -124,6 +124,12 @@ public class QrAndThemeTest {
                 pinRef[0] = pin.trim();
                 return null;
             }
+            @Override public org.json.JSONObject getThemesListJson() { return new org.json.JSONObject().put("activeTheme", "ligne_claire").put("themes", new org.json.JSONArray()); }
+            @Override public org.json.JSONObject uploadThemeZip(byte[] zipBytes) { return new org.json.JSONObject().put("ok", false).put("error", "stub"); }
+            @Override public boolean activateThemePack(String themeId) { return "ligne_claire".equals(themeId); }
+            @Override public boolean deleteThemePack(String themeId) { return false; }
+            @Override public String getWebThemePaletteCss() { return LocalConfigHtml.resolveThemePaletteCss("ligne_claire", "night"); }
+            @Override public org.json.JSONObject getWebThemePaletteMap() { return new org.json.JSONObject(); }
         };
 
         LocalConfigServer srv = new LocalConfigServer(host, InetAddress.getByName("127.0.0.1"), 0, true);

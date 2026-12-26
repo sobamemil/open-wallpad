@@ -73,8 +73,22 @@ public class ThemePackTest {
         test("Max custom themes cap (12) enforced while overwrite allowed", new TestBody() {
             @Override public void run() throws Exception { testMaxThemesCapAndOverwrite(); }
         });
+        test("Disabled themes return 404 and leave six setup tabs", new TestBody() {
+            @Override public void run() throws Exception { testLoopbackThemeEndpoints(false); }
+        });
+        test("Truncated HTTP bodies are rejected", new TestBody() {
+            @Override public void run() throws Exception {
+                String partial = "POST /api/config HTTP/1.1\r\nContent-Length: 5\r\n\r\n{}";
+                try {
+                    LocalHttpCodec.readRequest(new java.io.ByteArrayInputStream(partial.getBytes(StandardCharsets.US_ASCII)));
+                    throw new AssertionError("Truncated body accepted");
+                } catch (LocalHttpCodec.BadRequestException expected) {
+                    check(expected.getMessage().contains("body"), "Unexpected parsing error");
+                }
+            }
+        });
         test("Live loopback HTTP E2E: /api/themes upload/list/activate/delete & CSRF/auth guards", new TestBody() {
-            @Override public void run() throws Exception { testLoopbackThemeEndpoints(); }
+            @Override public void run() throws Exception { testLoopbackThemeEndpoints(true); }
         });
         System.out.println("ThemePackTest run: " + (passed + failed) + ", passed: " + passed + ", failed: " + failed);
         if (failed > 0) System.exit(1);
@@ -344,7 +358,7 @@ public class ThemePackTest {
         }
     }
 
-    private static void testLoopbackThemeEndpoints() throws Exception {
+    private static void testLoopbackThemeEndpoints(boolean enabled) throws Exception {
         File dir = createTempDir("wptheme-http-");
         final ThemePackManager mgr = new ThemePackManager(dir);
         final String[] activeRef = new String[] { Config.DEFAULT_THEME_PACK };
@@ -413,6 +427,7 @@ public class ThemePackTest {
         };
 
         LocalConfigServer srv = new LocalConfigServer(host, InetAddress.getByName("127.0.0.1"), 0, true);
+        if (enabled || Config.FEATURE_THEME_PACKS) srv.setThemePacksEnabled(enabled);
         srv.startBlockingBind();
         try {
             int port = srv.getPort();
@@ -420,6 +435,25 @@ public class ThemePackTest {
             entries.put("theme.json", sampleManifest("sunset-gold", "선셋 골드", "#2B193D").getBytes(StandardCharsets.UTF_8));
             entries.put("hero_day.png", VALID_PNG_1X1);
             byte[] zipBytes = buildZip(entries);
+
+            if (!enabled) {
+                HttpResp page = sendHttp(port, "GET", "/", null, null, null);
+                check(page.code == 200 && page.body.split("data-tab=\"", -1).length == 7, "Expected six tabs");
+                check(!page.body.contains("tThemes") && !page.body.contains("테마 팩")
+                        && !page.body.contains("/api/themes") && !page.body.contains("btnUploadTheme"),
+                        "Theme markup or scripts still exposed");
+                check(page.body.contains("applyThemeCss(s.effTheme"), "Day/night sync missing");
+                check(sendHttp(port, "GET", "/api/themes", null, null, null).code == 404, "List exposed");
+                check(sendHttp(port, "POST", "/api/themes/upload", zipBytes, "application/octet-stream", null).code == 404,
+                        "Upload exposed");
+                check(sendHeadersOnly(port, "POST", "/api/themes/upload", LocalHttpCodec.MAX_THEME_UPLOAD_BYTES,
+                        "text/plain", null).code == 404, "Disabled upload must skip body and content type checks");
+                for (String action : new String[]{"activate", "delete"}) {
+                    check(sendHttp(port, "POST", "/api/themes/" + action, null, "application/json", null).code == 404,
+                            action + " exposed");
+                }
+                return;
+            }
 
             // Unauthenticated -> 401
             check(sendHttp(port, "POST", "/api/themes/upload", zipBytes, "application/octet-stream", null).code == 401,
@@ -460,6 +494,9 @@ public class ThemePackTest {
             HttpResp index = sendHttp(port, "GET", "/", null, null, null);
             check(index.code == 200 && index.body.contains("#2b193d"), "GET / HTML must contain custom --bg:#2b193d");
 
+            check(index.body.contains("data-tab=\"tThemes\"") && index.body.contains("id=\"tThemes\"")
+                    && index.body.contains("btnUploadTheme"), "Theme controls missing");
+
             // GET /api/state contains themePalette
             HttpResp st = sendHttp(port, "GET", "/api/state", null, null, "Cookie: " + cookie);
             check(st.code == 200 && st.body.contains("\"themePalette\"") && st.body.contains("#2b193d"),
@@ -494,7 +531,7 @@ public class ThemePackTest {
             ByteArrayOutputStream rawReq = new ByteArrayOutputStream();
             rawReq.write(mediumReq.getBytes(StandardCharsets.US_ASCII));
             rawReq.write(medium);
-            LocalHttpCodec.HttpRequest parsed = LocalHttpCodec.readRequest(new java.io.ByteArrayInputStream(rawReq.toByteArray()));
+            LocalHttpCodec.HttpRequest parsed = LocalHttpCodec.readRequest(new java.io.ByteArrayInputStream(rawReq.toByteArray()), true);
             check(parsed != null && parsed.body.length == medium.length, "Codec must allow 300 KB on /api/themes/upload");
         } finally {
             srv.stop();

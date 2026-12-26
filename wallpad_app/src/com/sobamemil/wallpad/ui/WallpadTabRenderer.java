@@ -16,6 +16,13 @@ import java.util.List;
  * user DeviceCustomization, optional Home Assistant entities, and Open-Meteo fallback.
  */
 public final class WallpadTabRenderer {
+    private static final String[] PAM_COMMANDS = {"open", "stop", "close"};
+    private static final String[] COVER_COMMANDS = {"open_cover", "stop_cover", "close_cover"};
+    private static final String[] LBLS = {"열기", "정지", "닫기"};
+    private static final String[] SP_KEYS = {"low", "medium", "high", "auto"};
+    private static final String[] SP_LABELS = {"약풍", "중풍", "강풍", "자동"};
+    private static final String[] BAR_LABELS = {"실내 온도", "실내 습도", "이산화탄소 (CO₂)", "실내 미세먼지 (PM2.5/PM10)", "실외 미세먼지 (PM2.5/PM10)"};
+
     public static final int HERO_OUTER_L = 12;
     public static final int HERO_OUTER_T = 82;
     public static final int HERO_OUTER_R = 802;
@@ -35,9 +42,29 @@ public final class WallpadTabRenderer {
     private final Rect tmpDst = new Rect();
     private final Calendar cal = Calendar.getInstance();
 
+    private void drawCenterCropBitmap(Canvas c, Bitmap bmp, int l, int t, int r, int b, Paint p) {
+        if (bmp == null || bmp.isRecycled()) return;
+        int iw = Math.max(1, r - l), ih = Math.max(1, b - t);
+        int bw = bmp.getWidth(), bh = bmp.getHeight();
+        float dstR = iw / (float) ih, srcR = bw / (float) bh;
+        if (srcR > dstR) {
+            int cw = Math.max(1, Math.round(bh * dstR)), x0 = (bw - cw) / 2;
+            tmpSrc.set(x0, 0, x0 + cw, bh);
+        } else {
+            int ch = Math.max(1, Math.round(bw / dstR)), y0 = (bh - ch) / 2;
+            tmpSrc.set(0, y0, bw, y0 + ch);
+        }
+        tmpDst.set(l, t, r, b);
+        c.drawBitmap(bmp, tmpSrc, tmpDst, p);
+    }
+
     private void drawBakedPanelBg(Canvas c, NativeArtCache art, WallpadTheme th,
                                   int l, int t, int r, int b,
                                   int baseColor, String cardAsset, int variant, int borderPx, int shadowPx) {
+        if (th.hideDefaultArt) {
+            th.drawBox(c, l, t, r, b, baseColor, borderPx, shadowPx);
+            return;
+        }
         if (shadowPx > 0) th.drawLShadow(c, l, t, r, b, shadowPx);
         int il = l + borderPx, it = t + borderPx, ir = r - borderPx, ib = b - borderPx;
         int iw = Math.max(1, ir - il), ih = Math.max(1, ib - it);
@@ -180,11 +207,20 @@ public final class WallpadTabRenderer {
 
     public void drawHomeTab(Canvas c, WallpadTheme th, NativeArtCache art, NativeIcons icons,
                             WallpadStateModel st, WallpadHitPool hits, int pressedIdx) {
+        drawHomeTab(c, th, art, icons, st, hits, pressedIdx, null);
+    }
+
+    public void drawHomeTab(Canvas c, WallpadTheme th, NativeArtCache art, NativeIcons icons,
+                            WallpadStateModel st, WallpadHitPool hits, int pressedIdx, Bitmap customHeroBmp) {
         th.drawPaperBg(c, 0, 82, HOME_LIGHTS_L, HERO_INNER_T);
         th.drawPaperBg(c, 0, HERO_INNER_T, HERO_INNER_L, 1080);
         th.drawPaperBg(c, HERO_INNER_R, HERO_INNER_T, HOME_LIGHTS_L, 1080);
         th.drawPaperBg(c, HERO_INNER_L, HERO_INNER_B, HERO_INNER_R, 1080);
         th.drawPaperBg(c, HOME_LIGHTS_L, HOME_LIGHTS_B, 1920, 1080);
+
+        if (customHeroBmp != null && !customHeroBmp.isRecycled()) {
+            drawCenterCropBitmap(c, customHeroBmp, HERO_INNER_L, HERO_INNER_T, HERO_INNER_R, HERO_INNER_B, th.bmpPaint);
+        }
 
         th.fillPaint.setColor(th.shadowInk);
         c.drawRect(HERO_OUTER_R, HERO_OUTER_T + 4, HERO_OUTER_R + 4, HERO_OUTER_B + 4, th.fillPaint);
@@ -404,24 +440,23 @@ public final class WallpadTabRenderer {
                                int l, int t, int r, int b, WallpadStateModel.LightItem item, boolean compact, boolean pressed) {
         int off = pressed ? 3 : 0;
         int dl = l + off, dt = t + off, dr = r + off, db = b + off;
-        th.drawLShadow(c, dl, dt, dr, db, pressed ? 1 : 4);
+        if (!th.hideDefaultArt) th.drawLShadow(c, dl, dt, dr, db, pressed ? 1 : 4);
         int il = dl + 3, it = dt + 3, ir = dr - 3, ib = db - 3;
         int iw = Math.max(1, ir - il), ih = Math.max(1, ib - it);
-        Bitmap roomBmp = art.getBakedLightTile(lightAssetFor(item), item.on, th.isNight);
+        Bitmap roomBmp = th.hideDefaultArt ? null : art.getBakedLightTile(lightAssetFor(item), item.on, th.isNight);
         if (roomBmp != null && !roomBmp.isRecycled()) {
-            int bw = roomBmp.getWidth(), bh = roomBmp.getHeight();
-            float dstR = iw / (float) ih, srcR = bw / (float) bh;
-            if (srcR > dstR) { int cw = Math.max(1, Math.round(bh * dstR)), x0 = (bw - cw) / 2; tmpSrc.set(x0, 0, x0 + cw, bh); }
-            else { int ch = Math.max(1, Math.round(bw / dstR)), y0 = (bh - ch) / 2; tmpSrc.set(0, y0, bw, y0 + ch); }
-            tmpDst.set(il, it, ir, ib);
-            c.drawBitmap(roomBmp, tmpSrc, tmpDst, th.bmpPaint);
+            drawCenterCropBitmap(c, roomBmp, il, it, ir, ib, th.bmpPaint);
+        } else if (th.hideDefaultArt) {
+            th.drawLightTileBackground(c, l, t, r, b, item.on, pressed);
         } else {
             th.fillPaint.setColor(item.on ? th.bgOnAmber : th.bgPanelAlt);
             c.drawRect(il, it, ir, ib, th.fillPaint);
         }
-        th.strokePaint.setColor(th.ink);
-        th.strokePaint.setStrokeWidth(3f);
-        c.drawRect(dl + 1.5f, dt + 1.5f, dr - 1.5f, db - 1.5f, th.strokePaint);
+        if (!th.hideDefaultArt || (roomBmp != null && !roomBmp.isRecycled())) {
+            th.strokePaint.setColor(th.ink);
+            th.strokePaint.setStrokeWidth(3f);
+            c.drawRect(dl + 1.5f, dt + 1.5f, dr - 1.5f, db - 1.5f, th.strokePaint);
+        }
         int iconBox = compact ? 38 : 44;
         th.drawBox(c, dl + 12, dt + 12, dl + 12 + iconBox, dt + 12 + iconBox, item.on ? th.bgOchre : th.badgeBg, 2, 2);
         icons.drawBulb(c, dl + 12 + iconBox * 0.5f, dt + 12 + iconBox * 0.5f, 36f, item.on, th);
@@ -499,11 +534,10 @@ public final class WallpadTabRenderer {
                     cv.open ? th.bgSky : th.badgeBg, th.textPrimary, true);
             th.drawTrackBar(c, cl + 18, (ct + cb) / 2 - 7, cr - 18, (ct + cb) / 2 + 7, cv.position, WallpadTheme.TRACK_SKY);
             int bw = 222, by = cb - 54, bb = cb - 18;
-            String[] cmds = "pam".equals(cv.type) ? new String[]{"open", "stop", "close"} : new String[]{"open_cover", "stop_cover", "close_cover"};
-            String[] lbls = {"열기", "정지", "닫기"};
+            String[] cmds = "pam".equals(cv.type) ? PAM_COMMANDS : COVER_COMMANDS;
             for (int k = 0; k < 3; k++) {
                 int bl = cl + 18 + k * (bw + 8);
-                th.drawComicButton(c, bl, by, bl + bw, bb, lbls[k], k == 0 ? th.bgOchre : th.bgPanel, k == 0 ? th.ochreInk : th.textPrimary, 13f, pressedIdx == hits.count, true);
+                th.drawComicButton(c, bl, by, bl + bw, bb, LBLS[k], k == 0 ? th.bgOchre : th.bgPanel, k == 0 ? th.ochreInk : th.textPrimary, 13f, pressedIdx == hits.count, true);
                 if ("pam".equals(cv.type)) hits.add(bl, by, bl + bw, bb, WallpadHitPool.KIND_CURTAIN_CMD, cv.rootUuid, cv.controlSubUuid + "|" + cmds[k], ci, false, true, true);
                 else hits.add(bl, by, bl + bw, bb, WallpadHitPool.KIND_COVER, cv.entityId, cmds[k], ci, false, true, true);
             }
@@ -613,14 +647,13 @@ public final class WallpadTabRenderer {
             th.drawComicButton(c, r - 156, curY, r - 20, curY + 36, fanOn ? "가동 중 · 끄기" : "환기 켜기",
                     fanOn ? th.bgSage : th.bgOchre, fanOn ? th.textPrimary : th.ochreInk, 13f, pressedIdx == hits.count, true);
             hits.add(r - 156, curY, r - 20, curY + 36, WallpadHitPool.KIND_NAMED_ACT, "toggle-fan", null, 0, false, true, true);
-            String[] spKeys = {"low", "medium", "high", "auto"}, spLabels = {"약풍", "중풍", "강풍", "자동"};
             int sw = (r - l - 64) / 4;
             for (int s = 0; s < 4; s++) {
-                boolean activeSp = "auto".equals(spKeys[s]) ? "auto".equals(fanMode) : (!"auto".equals(fanMode) && spKeys[s].equals(fanSpeed));
+                boolean activeSp = "auto".equals(SP_KEYS[s]) ? "auto".equals(fanMode) : (!"auto".equals(fanMode) && SP_KEYS[s].equals(fanSpeed));
                 int sl = l + 20 + s * (sw + 8);
-                th.drawComicButton(c, sl, curY + 54, sl + sw, curY + 90, spLabels[s],
+                th.drawComicButton(c, sl, curY + 54, sl + sw, curY + 90, SP_LABELS[s],
                         activeSp ? th.bgOchre : th.bgPanel, activeSp ? th.ochreInk : th.textPrimary, 13f, pressedIdx == hits.count, true);
-                hits.add(sl, curY + 54, sl + sw, curY + 90, WallpadHitPool.KIND_FAN_SPEED, spKeys[s], null, 0, false, true, true);
+                hits.add(sl, curY + 54, sl + sw, curY + 90, WallpadHitPool.KIND_FAN_SPEED, SP_KEYS[s], null, 0, false, true, true);
             }
             curY += 116;
         }
@@ -656,7 +689,6 @@ public final class WallpadTabRenderer {
         double outPm25Num = 0.0;
         try { outPm25Num = Double.parseDouble(w.pm25); } catch (Exception ignored) {}
 
-        String[] barLabels = {"실내 온도", "실내 습도", "이산화탄소 (CO₂)", "실내 미세먼지 (PM2.5/PM10)", "실외 미세먼지 (PM2.5/PM10)"};
         String[] barVals = {
                 (air != null && air.has("temp") ? WallpadStateModel.formatNum(inTemp) : "--") + " °C",
                 (air != null && air.has("humidity") ? String.valueOf(inHum) : "--") + " %",
@@ -669,7 +701,7 @@ public final class WallpadTabRenderer {
                 pm25 > 35 ? WallpadTheme.TRACK_CORAL : WallpadTheme.TRACK_EMERALD, WallpadTheme.TRACK_SKY};
         for (int bi = 0; bi < 5; bi++) {
             int rowY = t + 86 + bi * 102;
-            c.drawText(barLabels[bi], l + 20f, rowY, th.setupText(14f, th.textPrimary, false, false, Paint.Align.LEFT));
+            c.drawText(BAR_LABELS[bi], l + 20f, rowY, th.setupText(14f, th.textPrimary, false, false, Paint.Align.LEFT));
             th.drawComicBadgeRight(c, r - 20, rowY - 19, barVals[bi], th.badgeBg, th.textPrimary, true);
             th.drawTrackBar(c, l + 20, rowY + 14, r - 20, rowY + 26, (float) Math.max(6.0, Math.min(100.0, Math.round(barPcts[bi]))), barCols[bi]);
         }
@@ -914,6 +946,13 @@ public final class WallpadTabRenderer {
 
     // ==================== STANDBY & SLEEP OVERLAYS ====================
     public void drawStandbyOverlay(Canvas c, WallpadTheme th, WallpadStateModel st, WallpadHitPool hits) {
+        drawStandbyOverlay(c, th, st, hits, null);
+    }
+
+    public void drawStandbyOverlay(Canvas c, WallpadTheme th, WallpadStateModel st, WallpadHitPool hits, Bitmap customHeroBmp) {
+        if (customHeroBmp != null && !customHeroBmp.isRecycled()) {
+            drawCenterCropBitmap(c, customHeroBmp, 0, 0, 1920, 1080, th.bmpPaint);
+        }
         WallpadStateModel.WeatherSummary w = st.getWeatherSummary();
         WallpadStateModel.WeatherFx fx = st.resolveWeatherFx(st.effTheme);
         JSONObject air = st.optObj(st.pamObj(), "airQuality");
