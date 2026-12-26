@@ -746,6 +746,7 @@ public final class WallpadStateModel {
             case "room": return "방";
             case "hall": return "복도";
             case "office": return "서재";
+            case "guest": return "게스트룸";
             case "laundry": return "세탁실";
             case "common": return "공용";
             default: return room;

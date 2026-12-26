@@ -342,6 +342,8 @@ public final class WallpadTabRenderer {
         drawBakedPanelBg(c, art, th, 1201, btY, 1554, btB, th.bgPanel, "card_curtain.webp", NativeArtCache.VARIANT_DEFAULT, 3, 4);
         List<WallpadStateModel.CoverItem> covers = st.buildCovers();
         List<WallpadStateModel.HaApplianceItem> apps = st.buildHaAppliances();
+        st.regAppliances.clear();
+        st.regAppliances.addAll(apps);
         if (!covers.isEmpty()) {
             WallpadStateModel.CoverItem cv = covers.get(0);
             th.drawComicTag(c, 1219, btY + 16, "커튼 · 블라인드", th.bgOchre, th.ochreInk);
@@ -358,11 +360,26 @@ public final class WallpadTabRenderer {
                 th.drawComicButton(c, 1382, btB - 54, 1536, btB - 18, "닫기", th.bgPanel, th.textPrimary, 13f, pressedIdx == hits.count, true);
                 hits.add(1382, btB - 54, 1536, btB - 18, WallpadHitPool.KIND_COVER, cv.entityId, "close_cover", 0, false, true, true);
             }
+        } else if (!apps.isEmpty()) {
+            WallpadStateModel.HaApplianceItem ap = apps.get(0);
+            th.drawComicTag(c, 1219, btY + 16, "스마트 기기", th.bgOchre, th.ochreInk);
+            String appTxt = ap.name + " · " + WallpadStateModel.localizeHaState(ap.state);
+            th.drawEllipsized(c, appTxt, 1219f, btY + 128f, 317f, th.setupText(15f, th.textPrimary, true, false, Paint.Align.LEFT), false);
+            if (ap.controllable) {
+                String btnTxt = "vacuum".equals(ap.domain) ? (ap.active ? "복귀" : "청소 시작") : ("전원 " + (ap.active ? "ON" : "OFF"));
+                th.drawComicButton(c, 1219, btB - 54, 1536, btB - 18, btnTxt,
+                        ap.active ? th.bgSky : th.bgPanel, th.textPrimary, 13f, pressedIdx == hits.count, true);
+                hits.add(1219, btB - 54, 1536, btB - 18, WallpadHitPool.KIND_HA_APPLIANCE_TOGGLE,
+                        ap.entityId, ap.domain, 0, false, true, true);
+            } else {
+                th.drawComicButton(c, 1219, btB - 54, 1536, btB - 18, "설정 열기", th.bgPanel, th.textPrimary, 13f, pressedIdx == hits.count, true);
+                hits.add(1219, btB - 54, 1536, btB - 18, WallpadHitPool.KIND_OPEN_SETTINGS, null, null, 0, true, true, true);
+            }
         } else {
             th.drawComicTag(c, 1219, btY + 16, "스마트 기기", th.bgOchre, th.ochreInk);
-            String appTxt = apps.isEmpty() ? "웹 설정에서 연동 기기를 선택하세요" : (apps.get(0).name + " · " + WallpadStateModel.localizeHaState(apps.get(0).state));
-            th.drawEllipsized(c, appTxt, 1219f, btY + 128f, 317f, th.setupText(15f, th.textPrimary, true, false, Paint.Align.LEFT), false);
-            th.drawComicButton(c, 1219, btB - 54, 1536, btB - 18, "설정 열기", th.bgPanel, th.textPrimary, 13f, pressedIdx == hits.count, true);
+            th.drawEllipsized(c, "연동된 HA 기기가 없습니다", 1219f, btY + 128f, 317f,
+                    th.setupText(15f, th.textSecondary, true, false, Paint.Align.LEFT), false);
+            th.drawComicButton(c, 1219, btB - 54, 1536, btB - 18, "웹 설정 안내", th.bgPanel, th.textPrimary, 13f, pressedIdx == hits.count, true);
             hits.add(1219, btB - 54, 1536, btB - 18, WallpadHitPool.KIND_OPEN_SETTINGS, null, null, 0, true, true, true);
         }
 

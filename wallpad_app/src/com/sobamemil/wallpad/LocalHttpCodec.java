@@ -154,7 +154,7 @@ final class LocalHttpCodec {
         if (safeConfig == null) return out;
         String[] allowed = new String[] {
                 "mode", "haEnabled", "haUrl", "mqttEnabled", "mqttHost", "mqttPort", "mqttUser",
-                "weatherCity", "weatherLat", "weatherLon", "weatherCustomCoords",
+                "weatherCity", "weatherLat", "weatherLon", "weatherCustomCoords", "weatherAutoLocation",
                 "dong", "ho", "aptServer", "elevatorPort", "personEntity",
                 "lobbySoapUser", "lobbyHosts", "githubRepo", "autoUpdateEnabled",
                 "standbyTimeoutSec", "voiceAlertEnabled", "voiceQuietNight", "voiceProfile",

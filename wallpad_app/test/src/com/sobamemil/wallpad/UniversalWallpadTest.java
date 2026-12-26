@@ -163,6 +163,10 @@ public class UniversalWallpadTest {
         check("좋음".equals(parsed.optJSONObject("current").optString("airGrade")), "Air grade parsed");
         check(parsed.optJSONObject("forecasts").optJSONArray("daily").length() == 1, "Daily forecast parsed");
         check(parsed.optJSONObject("forecasts").optJSONArray("hourly").length() == 2, "Hourly 3h cadence parsed");
+        check("울산".equals(OpenMeteoWeatherClient.nearestCityLabel(35.5266772, 129.4288339, "Home")),
+                "HA home coords map to nearest city label");
+        check("현재 위치".equals(OpenMeteoWeatherClient.nearestCityLabel(40.0, 20.0, "Home")),
+                "Unknown location falls back to current location label");
     }
 
     private static PamManager.DeviceState makeDev(String uuid, String devType, int num, String nick) {

@@ -646,9 +646,19 @@ public class WeatherSceneGlView extends GLSurfaceView implements GLSurfaceView.R
 
     private void drawSun(SceneState st, boolean isStandby, float vw, float vh) {
         float sunOp = st.cloudTier == 2 ? 0.62f : 0.96f;
-        float cx = vw * (st.sunLeftPct / 100f);
-        float cy = vh * (st.sunTopPct / 100f);
-        float sz = isStandby ? 104f : 78f;
+        // Keep the sun in open sky away from the clock overlay (standby centre clock / hero clock).
+        float azimN = Math.max(0f, Math.min(1f, (st.sunLeftPct - 18f) / 66f));
+        float elevN = Math.max(0f, Math.min(1f, (42f - st.sunTopPct) / 32f));
+        float cx, cy, sz;
+        if (isStandby) {
+            cx = vw * (0.07f + 0.21f * azimN);
+            cy = vh * (0.14f + 0.24f * (1f - elevN));
+            sz = 104f;
+        } else {
+            cx = vw * (0.43f + 0.14f * azimN);
+            cy = vh * (0.065f + 0.035f * (1f - elevN));
+            sz = 58f;
+        }
         float spinRad = elapsedSec * (float) (2.0 * Math.PI / 48.0);
         int rayTex = st.isSunsetSun ? texSunRaysSunset : texSunRaysDay;
         int discTex = st.isSunsetSun ? texSunDiscSunset : texSunDisc;

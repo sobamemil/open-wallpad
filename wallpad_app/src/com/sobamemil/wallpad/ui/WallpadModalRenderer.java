@@ -465,6 +465,7 @@ public final class WallpadModalRenderer {
         Paint noteP = th.setupRegular(14f, th.textSecondary, false, Paint.Align.LEFT);
         c.drawText("QR 코드에는 PIN이 포함되지 않습니다.", tx, mt + 402f, noteP);
         c.drawText("사용 후 창을 닫아 주세요.", tx, mt + 428f, noteP);
+        c.drawText("HA 조명·커튼·가전은 웹 설정의 ‘HA 기기 선택’ 탭에서 추가·편집합니다.", tx, mt + 458f, noteP);
 
         int btnT = mb - 88, btnB = mb - 34;
         th.drawComicButton(c, ml + 36, btnT, ml + 320, btnB, "PIN 즉시 재발급",

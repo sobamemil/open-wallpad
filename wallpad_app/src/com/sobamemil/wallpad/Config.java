@@ -55,6 +55,11 @@ public class Config {
     private static final String KEY_WEATHER_LAT = "cfg_weather_lat";
     private static final String KEY_WEATHER_LON = "cfg_weather_lon";
     private static final String KEY_WEATHER_CUSTOM = "cfg_weather_custom";
+    private static final String KEY_WEATHER_AUTO = "cfg_weather_auto";
+    private static final String KEY_WEATHER_RESOLVED_LAT = "cfg_weather_resolved_lat";
+    private static final String KEY_WEATHER_RESOLVED_LON = "cfg_weather_resolved_lon";
+    private static final String KEY_WEATHER_RESOLVED_LABEL = "cfg_weather_resolved_label";
+    private static final String KEY_WEATHER_RESOLVED_AT = "cfg_weather_resolved_at";
     private static final String KEY_GITHUB_REPO = "cfg_github_repo";
     private static final String KEY_AUTO_UPDATE = "cfg_auto_update";
     private static final String KEY_CRASH_REPORT_ENDPOINT = "cfg_crash_report_endpoint";
@@ -94,6 +99,11 @@ public class Config {
     private volatile double weatherLat = 37.5665;
     private volatile double weatherLon = 126.9780;
     private volatile boolean useCustomWeatherCoords = false;
+    private volatile boolean weatherAutoLocation = true;
+    private volatile double resolvedWeatherLat = Double.NaN;
+    private volatile double resolvedWeatherLon = Double.NaN;
+    private volatile String resolvedWeatherLabel = "";
+    private volatile long resolvedWeatherAtMs = 0L;
     private volatile String githubRepo = DEFAULT_GITHUB_REPO;
     private volatile boolean autoUpdateEnabled = false;
     private volatile String crashReportEndpoint = "";
@@ -183,10 +193,17 @@ public class Config {
         this.weatherCity = OpenMeteoWeatherClient.findCityPreset(prefStr(KEY_WEATHER_CITY, assetCity)).key;
         OpenMeteoWeatherClient.CityPreset preset = OpenMeteoWeatherClient.findCityPreset(this.weatherCity);
         this.useCustomWeatherCoords = prefs.getBoolean(KEY_WEATHER_CUSTOM, false);
+        this.weatherAutoLocation = prefs.contains(KEY_WEATHER_AUTO)
+                ? prefs.getBoolean(KEY_WEATHER_AUTO, true)
+                : assetDefaults.optBoolean("weatherAutoLocation", true);
         double defaultLat = assetDefaults.optDouble("weatherLat", preset.lat);
         double defaultLon = assetDefaults.optDouble("weatherLon", preset.lon);
         this.weatherLat = parseDoubleSafe(prefStr(KEY_WEATHER_LAT, String.valueOf(defaultLat)), preset.lat);
         this.weatherLon = parseDoubleSafe(prefStr(KEY_WEATHER_LON, String.valueOf(defaultLon)), preset.lon);
+        this.resolvedWeatherLat = parseDoubleSafe(prefs.getString(KEY_WEATHER_RESOLVED_LAT, ""), Double.NaN);
+        this.resolvedWeatherLon = parseDoubleSafe(prefs.getString(KEY_WEATHER_RESOLVED_LON, ""), Double.NaN);
+        this.resolvedWeatherLabel = prefs.getString(KEY_WEATHER_RESOLVED_LABEL, "");
+        this.resolvedWeatherAtMs = prefs.getLong(KEY_WEATHER_RESOLVED_AT, 0L);
 
         this.githubRepo = resolveGithubRepo(
                 prefs.contains(KEY_GITHUB_REPO),
@@ -202,13 +219,54 @@ public class Config {
                 : assetDefaults.optBoolean("remoteDoorUnlockEnabled", false);
 
         String custRaw = prefs.getString(KEY_CUSTOMIZATION_JSON, "");
-        DeviceCustomization dc = DeviceCustomization.fromJsonString(custRaw);
+        DeviceCustomization dc = mergeCustomizationWithAssets(custRaw);
         String legacyPerson = prefStr(KEY_PERSON_ENTITY, assetDefaults.optString("personEntity", "")).trim();
         if (dc.personEntity.isEmpty() && !legacyPerson.isEmpty()) {
             dc.personEntity = legacyPerson.toLowerCase(Locale.US);
         }
         this.customization = dc;
         this.personEntity = !dc.personEntity.isEmpty() ? dc.personEntity : legacyPerson;
+    }
+
+    private DeviceCustomization mergeCustomizationWithAssets(String savedRaw) {
+        JSONObject merged = new JSONObject();
+        JSONObject assetCust = assetDefaults.optJSONObject("customization");
+        if (assetCust != null) {
+            copyJsonKeys(assetCust, merged);
+        }
+        if (savedRaw != null && !savedRaw.trim().isEmpty()) {
+            try {
+                JSONObject saved = new JSONObject(savedRaw);
+                JSONArray keys = saved.names();
+                if (keys != null) {
+                    for (int i = 0; i < keys.length(); i++) {
+                        String k = keys.optString(i, "");
+                        if (k.isEmpty()) continue;
+                        Object val = saved.opt(k);
+                        if ("deviceOverrides".equals(k) && assetCust != null) {
+                            JSONObject ovMerged = new JSONObject();
+                            JSONObject baseOv = assetCust.optJSONObject("deviceOverrides");
+                            if (baseOv != null) copyJsonKeys(baseOv, ovMerged);
+                            if (val instanceof JSONObject) copyJsonKeys((JSONObject) val, ovMerged);
+                            try { merged.put(k, ovMerged); } catch (Exception ignored) {}
+                        } else if (val != null) {
+                            try { merged.put(k, val); } catch (Exception ignored) {}
+                        }
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+        return DeviceCustomization.fromJson(merged);
+    }
+
+    private static void copyJsonKeys(JSONObject src, JSONObject dst) {
+        JSONArray names = src.names();
+        if (names == null) return;
+        for (int i = 0; i < names.length(); i++) {
+            String k = names.optString(i, "");
+            if (k.isEmpty()) continue;
+            try { dst.put(k, src.opt(k)); } catch (Exception ignored) {}
+        }
     }
 
     public void addReloadListener(ReloadListener l) {
@@ -310,15 +368,47 @@ public class Config {
     }
 
     public double getWeatherLat() {
+        if (weatherAutoLocation && !Double.isNaN(resolvedWeatherLat)) return resolvedWeatherLat;
         return weatherLat;
     }
 
     public double getWeatherLon() {
+        if (weatherAutoLocation && !Double.isNaN(resolvedWeatherLon)) return resolvedWeatherLon;
         return weatherLon;
     }
 
     public boolean isUseCustomWeatherCoords() {
-        return useCustomWeatherCoords;
+        return !weatherAutoLocation && useCustomWeatherCoords;
+    }
+
+    public boolean isWeatherAutoLocation() {
+        return weatherAutoLocation;
+    }
+
+    public String getResolvedWeatherLabel() {
+        return weatherAutoLocation ? resolvedWeatherLabel : "";
+    }
+
+    public boolean shouldResolveWeatherLocation(long maxAgeMs) {
+        if (!weatherAutoLocation) return false;
+        if (Double.isNaN(resolvedWeatherLat) || Double.isNaN(resolvedWeatherLon)) return true;
+        return resolvedWeatherAtMs <= 0L || (System.currentTimeMillis() - resolvedWeatherAtMs) > maxAgeMs;
+    }
+
+    public void setResolvedWeatherLocation(double lat, double lon, String label) {
+        if (Double.isNaN(lat) || Double.isNaN(lon) || lat < -90.0 || lat > 90.0 || lon < -180.0 || lon > 180.0) return;
+        String cleanLabel = NetworkGuard.sanitizeText(label == null ? "" : label).trim();
+        long now = System.currentTimeMillis();
+        this.resolvedWeatherLat = lat;
+        this.resolvedWeatherLon = lon;
+        this.resolvedWeatherLabel = cleanLabel;
+        this.resolvedWeatherAtMs = now;
+        prefs.edit()
+                .putString(KEY_WEATHER_RESOLVED_LAT, String.valueOf(lat))
+                .putString(KEY_WEATHER_RESOLVED_LON, String.valueOf(lon))
+                .putString(KEY_WEATHER_RESOLVED_LABEL, cleanLabel)
+                .putLong(KEY_WEATHER_RESOLVED_AT, now)
+                .apply();
     }
 
     public void setCustomWeatherCoords(double lat, double lon) {
@@ -661,6 +751,10 @@ public class Config {
             o.put("weatherLat", weatherLat);
             o.put("weatherLon", weatherLon);
             o.put("weatherCustomCoords", useCustomWeatherCoords);
+            o.put("weatherAutoLocation", weatherAutoLocation);
+            o.put("weatherResolvedLabel", resolvedWeatherLabel);
+            o.put("weatherResolvedLat", Double.isNaN(resolvedWeatherLat) ? 0.0 : resolvedWeatherLat);
+            o.put("weatherResolvedLon", Double.isNaN(resolvedWeatherLon) ? 0.0 : resolvedWeatherLon);
             o.put("dong", dong);
             o.put("ho", ho);
             o.put("aptServer", aptServer);
@@ -798,20 +892,28 @@ public class Config {
             ed.remove(KEY_LOBBY_CERT_PINS_JSON);
         }
 
-        if (update.has("weatherCustomCoords") && update.optBoolean("weatherCustomCoords", false)) {
-            double lat = update.optDouble("weatherLat", weatherLat);
-            double lon = update.optDouble("weatherLon", weatherLon);
-            if (lat >= -90.0 && lat <= 90.0 && lon >= -180.0 && lon <= 180.0) {
-                ed.putBoolean(KEY_WEATHER_CUSTOM, true);
-                ed.putString(KEY_WEATHER_LAT, String.valueOf(lat));
-                ed.putString(KEY_WEATHER_LON, String.valueOf(lon));
+        boolean autoWeatherIncoming = update.has("weatherAutoLocation")
+                ? update.optBoolean("weatherAutoLocation", true) : weatherAutoLocation;
+        if (update.has("weatherAutoLocation")) {
+            ed.putBoolean(KEY_WEATHER_AUTO, autoWeatherIncoming);
+            if (autoWeatherIncoming) ed.remove(KEY_WEATHER_RESOLVED_AT);
+        }
+        if (!autoWeatherIncoming) {
+            if (update.has("weatherCustomCoords") && update.optBoolean("weatherCustomCoords", false)) {
+                double lat = update.optDouble("weatherLat", weatherLat);
+                double lon = update.optDouble("weatherLon", weatherLon);
+                if (lat >= -90.0 && lat <= 90.0 && lon >= -180.0 && lon <= 180.0) {
+                    ed.putBoolean(KEY_WEATHER_CUSTOM, true);
+                    ed.putString(KEY_WEATHER_LAT, String.valueOf(lat));
+                    ed.putString(KEY_WEATHER_LON, String.valueOf(lon));
+                }
+            } else if (update.has("weatherCity")) {
+                OpenMeteoWeatherClient.CityPreset p = OpenMeteoWeatherClient.findCityPreset(update.optString("weatherCity", "seoul"));
+                ed.putBoolean(KEY_WEATHER_CUSTOM, false);
+                ed.putString(KEY_WEATHER_CITY, p.key);
+                ed.putString(KEY_WEATHER_LAT, String.valueOf(p.lat));
+                ed.putString(KEY_WEATHER_LON, String.valueOf(p.lon));
             }
-        } else if (update.has("weatherCity")) {
-            OpenMeteoWeatherClient.CityPreset p = OpenMeteoWeatherClient.findCityPreset(update.optString("weatherCity", "seoul"));
-            ed.putBoolean(KEY_WEATHER_CUSTOM, false);
-            ed.putString(KEY_WEATHER_CITY, p.key);
-            ed.putString(KEY_WEATHER_LAT, String.valueOf(p.lat));
-            ed.putString(KEY_WEATHER_LON, String.valueOf(p.lon));
         }
 
         if (update.optBoolean("clearGithubRepo", false)) {

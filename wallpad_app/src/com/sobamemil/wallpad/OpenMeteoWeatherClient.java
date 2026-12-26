@@ -96,7 +96,7 @@ public class OpenMeteoWeatherClient {
                         + "cloud_cover,wind_speed_10m"
                         + "&daily=weather_code,temperature_2m_max,temperature_2m_min,"
                         + "precipitation_probability_max,sunrise,sunset"
-                        + "&timezone=Asia%%2FSeoul&forecast_days=7",
+                        + "&timezone=auto&forecast_days=7",
                 clampLat(lat), clampLon(lon));
     }
 
@@ -366,6 +366,9 @@ public class OpenMeteoWeatherClient {
     }
 
     public boolean fetchOnce() {
+        if (config.shouldResolveWeatherLocation(6L * 60L * 60L * 1000L)) {
+            resolveAutoLocationIfEnabled();
+        }
         double lat = config.getWeatherLat();
         double lon = config.getWeatherLon();
         String cityLabel = resolveCityLabel();
@@ -401,10 +404,70 @@ public class OpenMeteoWeatherClient {
     }
 
     private String resolveCityLabel() {
+        if (config.isWeatherAutoLocation()) {
+            String resolved = config.getResolvedWeatherLabel();
+            if (resolved != null && !resolved.trim().isEmpty()) return resolved.trim();
+        }
         if (config.isUseCustomWeatherCoords()) {
             return String.format(Locale.US, "%.2f, %.2f", config.getWeatherLat(), config.getWeatherLon());
         }
         return findCityPreset(config.getWeatherCity()).label;
+    }
+
+    private void resolveAutoLocationIfEnabled() {
+        if (!config.isWeatherAutoLocation()) return;
+        if (config.isHaConfigured()) {
+            try {
+                String base = config.haUrl.replaceAll("/+$", "");
+                String urlStr = base + "/api/config";
+                if (NetworkGuard.isAllowedUrl(urlStr)) {
+                    String body = httpGetJson(urlStr, config.haToken);
+                    JSONObject obj = new JSONObject(body);
+                    double lat = obj.optDouble("latitude", Double.NaN);
+                    double lon = obj.optDouble("longitude", Double.NaN);
+                    if (!Double.isNaN(lat) && !Double.isNaN(lon) && lat >= -90.0 && lat <= 90.0 && lon >= -180.0 && lon <= 180.0) {
+                        String locName = obj.optString("location_name", "");
+                        config.setResolvedWeatherLocation(lat, lon, nearestCityLabel(lat, lon, locName));
+                        return;
+                    }
+                }
+            } catch (Exception e) {
+                LOG.log(Level.FINE, "HA home location lookup skipped: " + e.getMessage());
+            }
+        }
+        try {
+            String body = httpGetHttps("https://ipwho.is/");
+            JSONObject obj = new JSONObject(body);
+            if (obj.optBoolean("success", false)) {
+                double lat = obj.optDouble("latitude", Double.NaN);
+                double lon = obj.optDouble("longitude", Double.NaN);
+                if (!Double.isNaN(lat) && !Double.isNaN(lon) && lat >= -90.0 && lat <= 90.0 && lon >= -180.0 && lon <= 180.0) {
+                    String city = obj.optString("city", "");
+                    config.setResolvedWeatherLocation(lat, lon, nearestCityLabel(lat, lon, city));
+                }
+            }
+        } catch (Exception e) {
+            LOG.log(Level.FINE, "IP location lookup skipped: " + e.getMessage());
+        }
+    }
+
+    public static String nearestCityLabel(double lat, double lon, String fallback) {
+        CityPreset nearest = null;
+        double bestDist = Double.MAX_VALUE;
+        for (int i = 0; i < CITY_PRESETS.length; i++) {
+            CityPreset p = CITY_PRESETS[i];
+            double dLat = p.lat - lat;
+            double dLon = (p.lon - lon) * Math.cos(Math.toRadians((p.lat + lat) * 0.5));
+            double d = Math.sqrt(dLat * dLat + dLon * dLon);
+            if (d < bestDist) {
+                bestDist = d;
+                nearest = p;
+            }
+        }
+        if (nearest != null && bestDist <= 1.8) return nearest.label;
+        String fb = fallback == null ? "" : fallback.trim();
+        if (!fb.isEmpty() && !"Home".equalsIgnoreCase(fb)) return fb;
+        return "현재 위치";
     }
 
     private void scheduleNext(long delayMs) {
@@ -423,6 +486,15 @@ public class OpenMeteoWeatherClient {
     }
 
     private static String httpGet(String urlStr) throws Exception {
+        return httpGetJson(urlStr, null);
+    }
+
+    private static String httpGetHttps(String urlStr) throws Exception {
+        if (!NetworkGuard.isAllowedHttpsUrl(urlStr)) throw new Exception("Disallowed URL");
+        return httpGetJson(urlStr, null);
+    }
+
+    private static String httpGetJson(String urlStr, String bearerToken) throws Exception {
         HttpURLConnection conn = null;
         InputStream is = null;
         try {
@@ -431,6 +503,9 @@ public class OpenMeteoWeatherClient {
             conn.setConnectTimeout(6000);
             conn.setReadTimeout(8000);
             conn.setRequestProperty("Accept", "application/json");
+            if (bearerToken != null && !bearerToken.isEmpty()) {
+                conn.setRequestProperty("Authorization", "Bearer " + bearerToken);
+            }
             int code = conn.getResponseCode();
             if (code != 200) {
                 throw new Exception("HTTP " + code);
