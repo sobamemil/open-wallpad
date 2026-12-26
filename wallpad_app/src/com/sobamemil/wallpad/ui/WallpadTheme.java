@@ -79,13 +79,14 @@ public final class WallpadTheme {
     // Reusable pre-allocated Paints & Rects (never allocate inside onDraw)
     public final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     public final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    public final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
-    public final Paint numPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
-    private final Paint chromePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
-    private final Paint chromeNumPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
-    public final Paint clockShadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
-    public final Paint clockStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
-    public final Paint clockFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+    // Text paints use pixel-snapped glyph positioning with full FreeType hinting for crisp edges at 1920x1080.
+    public final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    public final Paint numPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint chromePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint chromeNumPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    public final Paint clockShadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    public final Paint clockStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    public final Paint clockFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     public final Paint gradPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     public final Paint bmpPaint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
     private final Paint paperBgPaint = new Paint();
@@ -132,6 +133,13 @@ public final class WallpadTheme {
         chromePaint.setTypeface(tfBold);
         chromeNumPaint.setTypeface(tfBold);
         chromeNumPaint.setFontFeatureSettings("tnum");
+        enableCrispText(textPaint);
+        enableCrispText(numPaint);
+        enableCrispText(chromePaint);
+        enableCrispText(chromeNumPaint);
+        enableCrispText(clockShadowPaint);
+        enableCrispText(clockStrokePaint);
+        enableCrispText(clockFillPaint);
         cachedPaintTf[0] = tfBold;
         cachedPaintTf[1] = tfBold;
         cachedPaintTf[2] = tfBold;
@@ -312,6 +320,12 @@ public final class WallpadTheme {
             lightOnBot = 0xFFFAE078;
             toastWarnBg = 0xFF991B1B;
         }
+    }
+
+    private static void enableCrispText(Paint p) {
+        p.setSubpixelText(false);
+        p.setHinting(Paint.HINTING_ON);
+        p.setFilterBitmap(false);
     }
 
     private Paint applyTextPaint(Paint p, int slot, Typeface tf, float px, int color, Paint.Align align) {

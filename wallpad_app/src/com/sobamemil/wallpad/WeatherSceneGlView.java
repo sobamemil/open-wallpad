@@ -25,7 +25,6 @@ import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
-import java.util.Calendar;
 import java.util.Random;
 
 import javax.microedition.khronos.egl.EGLConfig;
@@ -199,12 +198,6 @@ public class WeatherSceneGlView extends GLSurfaceView implements GLSurfaceView.R
     private int fgW = 1920;
     private int fgH = 1080;
 
-    // Remastered real-architecture Eiffel Tower POT textures (native mipmaps, zero outer haze)
-    private int texEiffelDark = 0;
-    private int texEiffelGold = 0;
-    private int texPhareBeam = 0;
-    private int texSparkleDiamond = 0;
-
     // Weather & ambient raster textures
     private int texRain = 0;
     private int texSnowBg = 0;
@@ -238,12 +231,6 @@ public class WeatherSceneGlView extends GLSurfaceView implements GLSurfaceView.R
     private int texBird = 0;
     private int texSplash = 0;
     private int texFog = 0;
-
-    // Wall clock cache (refreshed once per second, zero per-frame allocations)
-    private final Calendar glCal = Calendar.getInstance();
-    private long lastClockCheckMs = 0L;
-    private int cachedHour = 21;
-    private int cachedMinute = 0;
 
     // Animation simulation clocks (advance monotonically on GL thread)
     private long lastFrameNs = 0L;
@@ -351,29 +338,9 @@ public class WeatherSceneGlView extends GLSurfaceView implements GLSurfaceView.R
         commitSceneState(next);
     }
 
-    private volatile boolean fixedStandbySizeApplied = false;
-
     private void commitSceneState(SceneState next) {
         boolean continuous = "hero".equals(next.mode) || "standby".equals(next.mode);
         wantContinuous = continuous;
-        final boolean wantStandbyScale = "standby".equals(next.mode);
-        if (wantStandbyScale != fixedStandbySizeApplied) {
-            fixedStandbySizeApplied = wantStandbyScale;
-            mainHandler.post(new Runnable() {
-                @Override
-                public void run() {
-                    try {
-                        if (wantStandbyScale) {
-                            // 1440x810 hardware-upscaled by Allwinner DE2.0 keeps crisp detail while cutting Mali-400 fillrate 1.78x
-                            getHolder().setFixedSize(1440, 810);
-                        } else {
-                            getHolder().setSizeFromLayout();
-                        }
-                    } catch (Exception ignored) {
-                    }
-                }
-            });
-        }
         synchronized (stateLock) {
             pendingState = next;
         }
@@ -480,14 +447,6 @@ public class WeatherSceneGlView extends GLSurfaceView implements GLSurfaceView.R
         screenW = vw;
         screenH = vh;
 
-        long wallNowMs = SystemClock.uptimeMillis();
-        if (lastClockCheckMs == 0L || wallNowMs - lastClockCheckMs >= 1000L) {
-            lastClockCheckMs = wallNowMs;
-            glCal.setTimeInMillis(System.currentTimeMillis());
-            cachedHour = glCal.get(Calendar.HOUR_OF_DAY);
-            cachedMinute = glCal.get(Calendar.MINUTE);
-        }
-
         elapsedSec += dt;
         advanceClouds(st, isStandby, vw, dt);
         advanceBirds(st, isStandby, vw, dt);
@@ -497,18 +456,11 @@ public class WeatherSceneGlView extends GLSurfaceView implements GLSurfaceView.R
         }
 
         float[] covUv = computeCoverUv(vw, vh, fgW, fgH);
-        EiffelLightingSchedule.SceneGeometry geom = EiffelLightingSchedule.geometryFor(st.scene);
-        float vSpan = Math.max(0.001f, covUv[3] - covUv[1]);
-        float opaqueV = geom.opaqueStartY / (float) Math.max(1, fgH);
-        float screenOpaqueY = ((opaqueV - covUv[1]) / vSpan) * vh;
-        float skyBottomY = Math.max(0f, Math.min(vh, screenOpaqueY + 2f));
 
-        // 1. Opaque Sky Gradient Backdrop (clipped above opaque terrace slab -> ~45% less fillrate!)
+        // 1. Full sky gradient backdrop behind the Parisian balcony foreground
         activeProgram = 0;
         GLES20.glDisable(GLES20.GL_BLEND);
-        if (skyBottomY > 0.5f) {
-            drawSkyGradient(st.skyType, vw, vh, skyBottomY);
-        }
+        drawSkyGradient(st.skyType, vw, vh, vh);
         deactivateCurrentProgram();
         GLES20.glEnable(GLES20.GL_BLEND);
 
@@ -528,20 +480,12 @@ public class WeatherSceneGlView extends GLSurfaceView implements GLSurfaceView.R
             drawBirds(st, isStandby, vw);
         }
 
-        // 4. Remastered Real-Architecture Eiffel Tower + Rotating Phare Beacon + Hourly/White Sparkles
-        drawRemasteredEiffel(st, geom, isNight, vw, vh, covUv);
-
-        // 5. 3-Band Zero-Overdraw Foreground Parisian Balcony Cutout
-        //    Skips ~28% empty top-left sky AND disables GL_BLEND on ~45% opaque lower terrace!
+        // 4. Original Ligne Claire Parisian Balcony Foreground (Eiffel Tower + skyline baked in)
         if (texFg != 0) {
-            drawFgSubRect(geom.emptyMaxX, 0f, fgW, geom.emptyMaxY, vw, vh, covUv);
-            drawFgSubRect(0f, geom.emptyMaxY, fgW, geom.opaqueStartY, vw, vh, covUv);
-            GLES20.glDisable(GLES20.GL_BLEND);
-            drawFgSubRect(0f, geom.opaqueStartY, fgW, fgH, vw, vh, covUv);
-            GLES20.glEnable(GLES20.GL_BLEND);
+            drawFgSubRect(0f, 0f, fgW, fgH, vw, vh, covUv);
         }
 
-        // 6. Standby Swaying Plants (daytime/rain/sunset only) & Terrace Cat
+        // 5. Standby Swaying Plants (daytime/rain/sunset only) & Terrace Cat
         if (isStandby && !isNight) {
             drawSwayingPlants(st, vw, vh);
         }
@@ -549,7 +493,7 @@ public class WeatherSceneGlView extends GLSurfaceView implements GLSurfaceView.R
             drawTerraceCat(vh);
         }
 
-        // 7. Full-Width Front Precipitation / Fog
+        // 6. Full-Width Front Precipitation / Fog
         if (st.isRain) {
             drawSlantedRain(st, isStandby, vw, vh);
         }
@@ -740,82 +684,11 @@ public class WeatherSceneGlView extends GLSurfaceView implements GLSurfaceView.R
 
     private void drawMoon(float op, boolean isStandby, float vw, float vh) {
         if (texMoon == 0) return;
-        // Place moon in open upper-left/mid sky so it never collides with the Eiffel Tower or Phare beam
+        // Place moon in open upper-left sky, clear of the Eiffel Tower
         float cx = vw * (isStandby ? 0.22f : 0.49f);
         float cy = vh * (isStandby ? 0.19f : 0.19f);
         float sz = isStandby ? 64f : 46f;
         drawQuad(texMoon, cx - sz * 0.5f, cy - sz * 0.5f, cx + sz * 0.5f, cy + sz * 0.5f, 0f, 0f, 1f, 1f, op);
-    }
-
-    private void drawRemasteredEiffel(SceneState st, EiffelLightingSchedule.SceneGeometry geom,
-                                      boolean isNight, float vw, float vh, float[] covUv) {
-        float uSpan = Math.max(0.001f, covUv[2] - covUv[0]);
-        float vSpan = Math.max(0.001f, covUv[3] - covUv[1]);
-
-        float tx0 = (((geom.towerCx - geom.towerW * 0.5f) / 1920f - covUv[0]) / uSpan) * vw;
-        float tx1 = (((geom.towerCx + geom.towerW * 0.5f) / 1920f - covUv[0]) / uSpan) * vw;
-        float ty0 = ((geom.towerTopY / 1080f - covUv[1]) / vSpan) * vh;
-        float ty1 = (((geom.towerTopY + geom.towerH) / 1080f - covUv[1]) / vSpan) * vh;
-        float tw = tx1 - tx0;
-        float th = ty1 - ty0;
-
-        int mode = EiffelLightingSchedule.resolveLightingMode(isNight, cachedHour, cachedMinute);
-
-        // 1. Iconic Dual Rotating Summit Beacon (Phare) behind the lattice — restrained & calm
-        if (EiffelLightingSchedule.isPhareBeaconActive(isNight) && texPhareBeam != 0) {
-            float lx = (tx0 + tx1) * 0.5f;
-            float ly = ty0 + th * EiffelLightingSchedule.LANTERN_V;
-            float beamAngle = elapsedSec * (float) (2.0 * Math.PI / 36.0);
-            float sweep = 0.24f + 0.30f * Math.abs((float) Math.cos(beamAngle));
-            if (st.isRain || st.isSnow || st.isFog) sweep *= 0.65f;
-            float beamW = tw * 1.85f;
-            float beamH = th * 0.16f;
-            GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE);
-            drawRotatedQuadTinted(texPhareBeam, lx, ly, beamW, beamH, beamAngle, 0.88f, 0.94f, 1.0f, sweep);
-            GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA);
-        }
-
-        // 2. Crisp Zero-Halo Architectural Eiffel Steel Lattice
-        if (mode == EiffelLightingSchedule.EIFFEL_GOLD || mode == EiffelLightingSchedule.EIFFEL_GOLD_SPARKLE) {
-            if (texEiffelGold != 0) {
-                drawQuadTinted(texEiffelGold, tx0, ty0, tx1, ty1, 0f, 0f, 1f, 1f, 1f, 1f, 1f, 1f);
-            }
-        } else if (texEiffelDark != 0) {
-            if (isNight) {
-                // Dark nocturnal steel silhouette for White Eiffel & late-night lights-out
-                drawQuadTinted(texEiffelDark, tx0, ty0, tx1, ty1, 0f, 0f, 1f, 1f, 0.36f, 0.42f, 0.56f, 1f);
-            } else if ("sunset".equals(st.scene)) {
-                drawQuadTinted(texEiffelDark, tx0, ty0, tx1, ty1, 0f, 0f, 1f, 1f, 0.88f, 0.66f, 0.60f, 1f);
-            } else if ("rain".equals(st.scene) || st.isRain || st.isFog) {
-                drawQuadTinted(texEiffelDark, tx0, ty0, tx1, ty1, 0f, 0f, 1f, 1f, 0.54f, 0.60f, 0.69f, 0.94f);
-            } else {
-                // Daylight atmospheric Parisian bronze-slate
-                drawQuadTinted(texEiffelDark, tx0, ty0, tx1, ty1, 0f, 0f, 1f, 1f, 0.66f, 0.72f, 0.82f, 1f);
-            }
-        }
-
-        // 3. Single-Draw-Call Batched Scintillement (Hourly Golden Sparkle OR Final-Hour White Eiffel)
-        if ((mode == EiffelLightingSchedule.EIFFEL_GOLD_SPARKLE || mode == EiffelLightingSchedule.EIFFEL_WHITE)
-                && texSparkleDiamond != 0) {
-            boolean whiteMode = (mode == EiffelLightingSchedule.EIFFEL_WHITE);
-            float scale = (vh / 1080f) / vSpan;
-            float baseRadius = (whiteMode ? 5.2f : 4.2f) * scale;
-            batchQuadCount = 0;
-            float[][] nodes = EiffelLightingSchedule.SPARKLE_NODES;
-            for (int i = 0; i < nodes.length; i++) {
-                float pulse = EiffelLightingSchedule.computeSparklePulse(elapsedSec, nodes[i][2], i, whiteMode);
-                if (pulse <= 0.04f) continue;
-                float px = tx0 + nodes[i][0] * tw;
-                float py = ty0 + nodes[i][1] * th;
-                float rad = baseRadius * (0.55f + 0.55f * pulse);
-                addBatchQuad(px - rad, py - rad, px + rad, py + rad, Math.min(1f, pulse * (whiteMode ? 0.92f : 0.78f)));
-            }
-            if (whiteMode) {
-                flushBatchQuads(texSparkleDiamond, 0.94f, 0.98f, 1.0f, true);
-            } else {
-                flushBatchQuads(texSparkleDiamond, 1.0f, 0.96f, 0.86f, true);
-            }
-        }
     }
 
     private void advanceClouds(SceneState st, boolean isStandby, float vw, float dt) {
@@ -1307,11 +1180,6 @@ public class WeatherSceneGlView extends GLSurfaceView implements GLSurfaceView.R
 
     private void loadStaticAssetTextures() {
         int[] dims = new int[2];
-        texEiffelDark = loadAssetTexture("ui/img/eiffel_dark_lattice.webp", false, true, dims);
-        texEiffelGold = loadAssetTexture("ui/img/eiffel_gold_lattice.webp", false, true, dims);
-        texPhareBeam = loadAssetTexture("ui/img/phare_beam.png", false, true, dims);
-        texSparkleDiamond = loadAssetTexture("ui/img/sparkle_diamond.png", false, false, dims);
-
         texRain = loadAssetTexture("ui/img/rain_fg.png", true, false, dims);
         texSnowBg = loadAssetTexture("ui/img/snow_bg.png", true, false, dims);
         texSnowFg = loadAssetTexture("ui/img/snow_fg.png", true, false, dims);
