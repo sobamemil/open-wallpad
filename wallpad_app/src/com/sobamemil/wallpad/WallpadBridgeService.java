@@ -1206,6 +1206,8 @@ public class WallpadBridgeService extends Service {
                 callElevatorAsync(isUp, null);
             } else if ("wallpad/cmd/elevator/track".equals(topic)) {
                 trackExternalElevatorCall(val);
+            } else if ("wallpad/cmd/elevator/refresh".equals(topic)) {
+                if (elevatorClient != null) elevatorClient.requestImmediateRefresh();
             } else if ("wallpad/cmd/alert".equals(topic)) {
                 IncomingAlert alert = parseIncomingAlertJson(payload);
                 if (!shouldSuppressDuplicateAlert(alert.dedupKey, System.currentTimeMillis())) {

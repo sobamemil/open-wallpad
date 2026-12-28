@@ -57,9 +57,11 @@ public class ElevatorClient {
         public String updatedAt = "";
     }
 
-    static final long ACTIVE_POLL_MS = 3000L;
-    static final long AWAKE_IDLE_POLL_MS = 30000L;
-    static final long STANDBY_IDLE_POLL_MS = 300000L;
+    static final long ACTIVE_POLL_MS = 2000L;
+    static final long MOVING_POLL_MS = 3000L;
+    static final long AWAKE_IDLE_POLL_MS = 5000L;
+    static final long STANDBY_IDLE_POLL_MS = 10000L;
+    static final long HIDDEN_CARD_IDLE_POLL_MS = 300000L;
 
     private final Config config;
     private final String fixedDong;
@@ -119,14 +121,20 @@ public class ElevatorClient {
     }
 
     public static long computePollIntervalMs(boolean isCalling, boolean isStandby, int consecutiveFailures) {
-        return computePollIntervalMs(isCalling, isStandby, consecutiveFailures, true);
+        return computePollIntervalMs(isCalling, false, isStandby, consecutiveFailures, true);
     }
 
     public static long computePollIntervalMs(boolean isCalling, boolean isStandby,
                                              int consecutiveFailures, boolean elevatorCardVisible) {
+        return computePollIntervalMs(isCalling, false, isStandby, consecutiveFailures, elevatorCardVisible);
+    }
+
+    public static long computePollIntervalMs(boolean isCalling, boolean isMoving, boolean isStandby,
+                                             int consecutiveFailures, boolean elevatorCardVisible) {
         if (consecutiveFailures > 0) return computeBackoffMs(consecutiveFailures);
         if (isCalling) return ACTIVE_POLL_MS;
-        if (!elevatorCardVisible) return STANDBY_IDLE_POLL_MS;
+        if (!elevatorCardVisible) return HIDDEN_CARD_IDLE_POLL_MS;
+        if (isMoving) return MOVING_POLL_MS;
         return isStandby ? STANDBY_IDLE_POLL_MS : AWAKE_IDLE_POLL_MS;
     }
 
@@ -241,7 +249,8 @@ public class ElevatorClient {
                             listener.onElevatorUpdated(st);
                         }
                     }
-                    long interval = computePollIntervalMs(now < fastPollUntilMs, standbyMode, consecutiveFailures, cardVisible);
+                    boolean moving = st.online && st.directionCode != 0;
+                    long interval = computePollIntervalMs(now < fastPollUntilMs, moving, standbyMode, consecutiveFailures, cardVisible);
                     synchronized (sleepLock) {
                         if (!running) break;
                         try {
@@ -273,6 +282,10 @@ public class ElevatorClient {
         synchronized (sleepLock) {
             sleepLock.notifyAll();
         }
+    }
+
+    public void requestImmediateRefresh() {
+        triggerFastPoll(15000L);
     }
 
     public boolean callElevator(final boolean isUp) {

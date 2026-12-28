@@ -147,6 +147,7 @@ class ElevatorClient {
     static ElevatorClient last;
     static boolean nextCallResult = true;
     static int callCount = 0;
+    static int refreshCount = 0;
     static final List<Boolean> callDirections = new ArrayList<Boolean>();
     static final List<Long> fastPollDurations = new ArrayList<Long>();
 
@@ -162,6 +163,7 @@ class ElevatorClient {
         last = null;
         nextCallResult = true;
         callCount = 0;
+        refreshCount = 0;
         callDirections.clear();
         fastPollDurations.clear();
     }
@@ -180,6 +182,11 @@ class ElevatorClient {
 
     void triggerFastPoll(long durationMs) {
         fastPollDurations.add(Long.valueOf(durationMs));
+    }
+
+    void requestImmediateRefresh() {
+        refreshCount++;
+        fastPollDurations.add(Long.valueOf(15000L));
     }
 
     void onConfigReloaded() {}

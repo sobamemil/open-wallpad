@@ -72,6 +72,9 @@ public class WallpadBridgeServiceTest {
         test("H1: MQTT remote door unlock commands blocked unless physical toggle is ON", new TestBody() {
             @Override public void run() throws Exception { testRemoteDoorUnlockGate(); }
         });
+        test("MQTT elevator refresh wakes fast poll without alert or call", new TestBody() {
+            @Override public void run() throws Exception { testMqttElevatorRefreshDoesNotEmitAlertOrCall(); }
+        });
 
         System.out.println("Tests run: " + (passed + failed) + ", passed: " + passed + ", failed: " + failed);
         if (failed > 0) {
@@ -401,6 +404,19 @@ public class WallpadBridgeServiceTest {
         checkEquals(1, mqtt.countTopic("wallpad/elevator/wall_call"), "wall_call MQTT topic should publish once");
         int idx = mqtt.publishedTopics.indexOf("wallpad/elevator/wall_call");
         checkEquals("ON", mqtt.publishedPayloads.get(idx), "wall_call payload should be ON");
+    }
+
+    private static void testMqttElevatorRefreshDoesNotEmitAlertOrCall() throws Exception {
+        WallpadBridgeService svc = newService();
+        java.lang.reflect.Method handleCmd = WallpadBridgeService.class.getDeclaredMethod("handleMqttCommand", String.class, String.class);
+        handleCmd.setAccessible(true);
+
+        handleCmd.invoke(svc, "wallpad/cmd/elevator/refresh", "1");
+
+        checkEquals(1, ElevatorClient.refreshCount, "refresh MQTT command should invoke requestImmediateRefresh once");
+        checkEquals(0, ElevatorClient.callCount, "refresh MQTT command must never call elevator");
+        check(!getBooleanField(svc, "evWasCalling"), "refresh MQTT command must not mark evWasCalling");
+        check(activeAlert(svc) == null, "refresh MQTT command must not emit call banner");
     }
 
     private static void testFanSpeedAndPresetMapping() throws Exception {

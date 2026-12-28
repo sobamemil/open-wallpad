@@ -934,18 +934,21 @@ public class UniversalWallpadTest {
         check(!AppUpdater.isReleaseIntegrityReady(badShaHost), "Non-GitHub .sha256 host must fail closed");
         check(AppUpdater.isReleaseIntegrityReady(goodSha), "Valid GitHub .sha256 asset accepted");
 
-        // H5: ElevatorClient smart on-demand polling + exponential failure backoff
-        check(ElevatorClient.computePollIntervalMs(true, false, 0) == 3000L, "Active call = 3s");
-        check(ElevatorClient.computePollIntervalMs(true, true, 0) == 3000L, "Active call overrides standby = 3s");
-        check(ElevatorClient.computePollIntervalMs(false, false, 0) == 30000L, "Awake idle = 30s");
-        check(ElevatorClient.computePollIntervalMs(false, true, 0) == 300000L, "Standby idle = 300s");
+        // H5: ElevatorClient smart adaptive polling + moving tracking + exponential failure backoff
+        check(ElevatorClient.computePollIntervalMs(true, false, 0) == 2000L, "Active call = 2s");
+        check(ElevatorClient.computePollIntervalMs(true, true, 0) == 2000L, "Active call overrides standby = 2s");
+        check(ElevatorClient.computePollIntervalMs(false, true, false, 0, true) == 3000L, "Moving awake = 3s");
+        check(ElevatorClient.computePollIntervalMs(false, true, true, 0, true) == 3000L, "Moving overrides standby = 3s");
+        check(ElevatorClient.computePollIntervalMs(false, true, true, 1, true) == 10000L, "Failure backoff overrides moving = 10s");
+        check(ElevatorClient.computePollIntervalMs(false, false, 0) == 5000L, "Awake idle = 5s");
+        check(ElevatorClient.computePollIntervalMs(false, true, 0) == 10000L, "Standby idle = 10s");
         check(ElevatorClient.computePollIntervalMs(false, false, 1) == 10000L, "1 failure = 10s backoff");
         check(ElevatorClient.computePollIntervalMs(false, false, 2) == 30000L, "2 failures = 30s backoff");
         check(ElevatorClient.computePollIntervalMs(false, false, 3) == 60000L, "3 failures = 60s backoff");
         check(ElevatorClient.computePollIntervalMs(false, false, 4) == 180000L, "4 failures = 180s backoff");
         check(ElevatorClient.computePollIntervalMs(false, false, 5) == 300000L, "5+ failures = 300s backoff");
         check(ElevatorClient.computePollIntervalMs(false, false, 0, false) == 300000L, "Hidden elevator card pauses idle poll (300s)");
-        check(ElevatorClient.computePollIntervalMs(true, false, 0, false) == 3000L, "Active call still polls at 3s even when card hidden");
+        check(ElevatorClient.computePollIntervalMs(true, false, 0, false) == 2000L, "Active call still polls at 2s even when card hidden");
 
         // AppUpdater signer DER SHA-256 verification
         byte[] certA = "mock-cert-der-signer-A".getBytes(StandardCharsets.UTF_8);
