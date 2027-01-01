@@ -1407,7 +1407,7 @@ public final class WallpadCanvasView extends FrameLayout {
             }
             case WallpadHitPool.KIND_REMOTE_DOOR_TOGGLE: {
                 final JSONObject conn = st.connObj();
-                final boolean currentlyOn = conn != null && conn.optBoolean("remoteDoorUnlockEnabled", false);
+                final boolean currentlyOn = conn == null || conn.optBoolean("remoteDoorUnlockEnabled", true);
                 if (!currentlyOn) {
                     openConfirm("원격 문열기 허용", "MQTT로 공동현관·현관·도어락 잠금 해제를 허용할까요?", "lock", true, new Runnable() {
                         @Override public void run() {

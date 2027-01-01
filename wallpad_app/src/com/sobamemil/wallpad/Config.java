@@ -110,7 +110,7 @@ public class Config {
     private volatile String githubRepo = DEFAULT_GITHUB_REPO;
     private volatile boolean autoUpdateEnabled = false;
     private volatile String crashReportEndpoint = DEFAULT_CRASH_REPORT_ENDPOINT;
-    private volatile boolean remoteDoorUnlockEnabled = false;
+    private volatile boolean remoteDoorUnlockEnabled = true;
     private volatile DeviceCustomization customization = DeviceCustomization.empty();
 
     private final SharedPreferences prefs;
@@ -220,8 +220,8 @@ public class Config {
                 prefs.getString(KEY_CRASH_REPORT_ENDPOINT, ""),
                 assetDefaults.optString("crashReportEndpoint", ""));
         this.remoteDoorUnlockEnabled = prefs.contains(KEY_REMOTE_DOOR_UNLOCK_ENABLED)
-                ? prefs.getBoolean(KEY_REMOTE_DOOR_UNLOCK_ENABLED, false)
-                : assetDefaults.optBoolean("remoteDoorUnlockEnabled", false);
+                ? prefs.getBoolean(KEY_REMOTE_DOOR_UNLOCK_ENABLED, true)
+                : assetDefaults.optBoolean("remoteDoorUnlockEnabled", true);
 
         String custRaw = prefs.getString(KEY_CUSTOMIZATION_JSON, "");
         DeviceCustomization dc = mergeCustomizationWithAssets(custRaw);

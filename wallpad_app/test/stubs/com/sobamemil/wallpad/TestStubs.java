@@ -82,7 +82,7 @@ class Config {
 
     void setAutoUpdateEnabled(boolean enabled) { autoUpdateEnabled = enabled; }
     private boolean autoUpdateEnabled = false;
-    private boolean remoteDoorUnlockEnabled = false;
+    private boolean remoteDoorUnlockEnabled = true;
     private String setupPin = "482917";
     String getSetupPin() { return setupPin; }
     String regenerateSetupPin() { setupPin = "592014"; return setupPin; }
@@ -504,6 +504,7 @@ class SipVisitorManager {
     static SipVisitorManager last;
     int lobbyOpenCount = 0;
     int frontOpenCount = 0;
+    String lastEntryLog = "";
 
     SipVisitorManager(Context context, Config config, Listener listener) {
         last = this;
@@ -511,6 +512,7 @@ class SipVisitorManager {
 
     void setIntercomBridge(SipIntercomBridge bridge) {}
     boolean isCallActive() { return false; }
+    void setLastEntryLog(String message) { if (message != null && !message.trim().isEmpty()) lastEntryLog = message.trim(); }
     boolean openLobbyDoor() { lobbyOpenCount++; return true; }
     boolean openFrontDoor() { frontOpenCount++; return true; }
     void cancelLobbyAutoOpen() {}

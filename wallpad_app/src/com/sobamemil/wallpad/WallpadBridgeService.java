@@ -11,6 +11,8 @@ import android.util.Log;
 
 import org.json.JSONObject;
 
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -1170,12 +1172,14 @@ public class WallpadBridgeService extends Service {
                     String norm = "unlock".equalsIgnoreCase(val) ? "unlock" : "lock";
                     if ("unlock".equals(norm)) {
                         if (!config.isRemoteDoorUnlockEnabled()) {
-                            Log.w(TAG, "Rejected MQTT doorlock unlock: remoteDoorUnlockEnabled is OFF");
+                            String msg = formatRemoteUnlockDisabledMessage("도어락 잠금 해제", System.currentTimeMillis());
+                            reportEntryRejection("Rejected MQTT doorlock unlock: remoteDoorUnlockEnabled is OFF", msg);
                             return;
                         }
                         long now = System.currentTimeMillis();
                         if ((now - lastDoorLockMqttUnlockMs) < MQTT_DOOR_UNLOCK_COOLDOWN_MS) {
-                            Log.w(TAG, "Rate-limited MQTT doorlock unlock request");
+                            String skipMsg = formatEntryTimestampedMessage("도어락 잠금 해제 쿨다운(3.5초) 스킵됨", now);
+                            reportEntryRejection("Rate-limited MQTT doorlock unlock request: " + skipMsg, skipMsg);
                             return;
                         }
                         lastDoorLockMqttUnlockMs = now;
@@ -1217,36 +1221,38 @@ public class WallpadBridgeService extends Service {
                 }
             } else if ("wallpad/cmd/entry/lobby_open".equals(topic)) {
                 if (!config.isRemoteDoorUnlockEnabled()) {
-                    Log.w(TAG, "Rejected MQTT lobby_open: remoteDoorUnlockEnabled is OFF");
+                    String msg = formatRemoteUnlockDisabledMessage("공동현관 열기", System.currentTimeMillis());
+                    reportEntryRejection("Rejected MQTT lobby_open: remoteDoorUnlockEnabled is OFF", msg);
                     return;
                 }
                 if (!"OPEN".equalsIgnoreCase(val)) {
-                    Log.w(TAG, "Ignored MQTT lobby_open with unexpected payload: " + val);
+                    String msg = formatEntryTimestampedMessage("공동현관 열기 실패 (잘못된 요청)", System.currentTimeMillis());
+                    reportEntryRejection("Ignored MQTT lobby_open with unexpected payload: " + val, msg);
                     return;
                 }
                 long now = System.currentTimeMillis();
                 if ((now - lastLobbyMqttUnlockMs) < MQTT_DOOR_UNLOCK_COOLDOWN_MS) {
-                    String skipMsg = "공동현관 열기 쿨다운(3.5초) 스킵됨";
-                    Log.w(TAG, "Rate-limited MQTT lobby_open request: " + skipMsg);
-                    if (mqttBridgeClient != null) mqttBridgeClient.publishText("wallpad/entry/log", skipMsg);
+                    String skipMsg = formatEntryTimestampedMessage("공동현관 열기 쿨다운(3.5초) 스킵됨", now);
+                    reportEntryRejection("Rate-limited MQTT lobby_open request: " + skipMsg, skipMsg);
                     return;
                 }
                 lastLobbyMqttUnlockMs = now;
                 sipVisitorManager.openLobbyDoor();
             } else if ("wallpad/cmd/entry/front_door_open".equals(topic)) {
                 if (!config.isRemoteDoorUnlockEnabled()) {
-                    Log.w(TAG, "Rejected MQTT front_door_open: remoteDoorUnlockEnabled is OFF");
+                    String msg = formatRemoteUnlockDisabledMessage("우리집 현관 열기", System.currentTimeMillis());
+                    reportEntryRejection("Rejected MQTT front_door_open: remoteDoorUnlockEnabled is OFF", msg);
                     return;
                 }
                 if (!"OPEN".equalsIgnoreCase(val)) {
-                    Log.w(TAG, "Ignored MQTT front_door_open with unexpected payload: " + val);
+                    String msg = formatEntryTimestampedMessage("우리집 현관 열기 실패 (잘못된 요청)", System.currentTimeMillis());
+                    reportEntryRejection("Ignored MQTT front_door_open with unexpected payload: " + val, msg);
                     return;
                 }
                 long now = System.currentTimeMillis();
                 if ((now - lastFrontMqttUnlockMs) < MQTT_DOOR_UNLOCK_COOLDOWN_MS) {
-                    String skipMsg = "우리집 현관 열기 쿨다운(3.5초) 스킵됨";
-                    Log.w(TAG, "Rate-limited MQTT front_door_open request: " + skipMsg);
-                    if (mqttBridgeClient != null) mqttBridgeClient.publishText("wallpad/entry/log", skipMsg);
+                    String skipMsg = formatEntryTimestampedMessage("우리집 현관 열기 쿨다운(3.5초) 스킵됨", now);
+                    reportEntryRejection("Rate-limited MQTT front_door_open request: " + skipMsg, skipMsg);
                     return;
                 }
                 lastFrontMqttUnlockMs = now;
@@ -1266,6 +1272,26 @@ public class WallpadBridgeService extends Service {
         } catch (Exception e) {
             Log.e(TAG, "Error handling MQTT command " + topic + "=" + val, e);
         }
+    }
+
+    static String formatEntryTimestampedMessage(String message, long nowMs) {
+        String ts = new SimpleDateFormat("HH:mm:ss", Locale.KOREA).format(new Date(nowMs));
+        return ts + " " + (message == null ? "" : message.trim());
+    }
+
+    static String formatRemoteUnlockDisabledMessage(String actionLabel, long nowMs) {
+        return formatEntryTimestampedMessage(actionLabel + " 실패 (월패드 원격 문열기 비활성화)", nowMs);
+    }
+
+    private void reportEntryRejection(String logDetail, String entryMessage) {
+        Log.w(TAG, logDetail);
+        if (sipVisitorManager != null) {
+            sipVisitorManager.setLastEntryLog(entryMessage);
+        }
+        if (mqttBridgeClient != null) {
+            mqttBridgeClient.forcePublishString("wallpad/entry/log", entryMessage, true);
+        }
+        scheduleUiNotify(0L);
     }
 
     // ---------- MQTT State Publishing ----------

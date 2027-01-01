@@ -69,7 +69,7 @@ public class WallpadBridgeServiceTest {
         test("complex events and emergency alert force-speak + MQTT", new TestBody() {
             @Override public void run() throws Exception { testComplexAndEmergencyEvents(); }
         });
-        test("H1: MQTT remote door unlock commands blocked unless physical toggle is ON", new TestBody() {
+        test("H1: MQTT remote door unlock defaults to ON and gracefully reports rejection when toggled OFF", new TestBody() {
             @Override public void run() throws Exception { testRemoteDoorUnlockGate(); }
         });
         test("MQTT elevator refresh wakes fast poll without alert or call", new TestBody() {
@@ -566,29 +566,55 @@ public class WallpadBridgeServiceTest {
         WallpadBridgeService svc = newService();
         PamManager pam = PamManager.last;
         SipVisitorManager sip = SipVisitorManager.last;
+        MqttBridgeClient mqtt = MqttBridgeClient.last;
         java.lang.reflect.Method handleCmd = WallpadBridgeService.class.getDeclaredMethod("handleMqttCommand", String.class, String.class);
         handleCmd.setAccessible(true);
 
-        // Default is OFF -> all unlocks must be rejected; lock stays allowed
-        check(!Config.last.isRemoteDoorUnlockEnabled(), "remoteDoorUnlockEnabled must default to false");
+        // Pure helper format verification
+        String formatted = WallpadBridgeService.formatRemoteUnlockDisabledMessage("공동현관 열기", 0L);
+        check(formatted.contains("공동현관 열기 실패") && formatted.contains("원격 문열기 비활성화"),
+                "disabled message must contain failure + disabled reason: " + formatted);
+
+        // Default is ON -> all remote unlocks work out of the box
+        check(Config.last.isRemoteDoorUnlockEnabled(), "remoteDoorUnlockEnabled must default to true");
         handleCmd.invoke(svc, "wallpad/cmd/doorlock/1/set", "unlock");
         handleCmd.invoke(svc, "wallpad/cmd/entry/lobby_open", "OPEN");
         handleCmd.invoke(svc, "wallpad/cmd/entry/front_door_open", "OPEN");
+        check(pam.sentCommands.contains("doorLock:1:doorLock=unlock"), "doorlock unlock allowed by default");
+        checkEquals(1, sip.lobbyOpenCount, "lobby_open allowed by default");
+        checkEquals(1, sip.frontOpenCount, "front_door_open allowed by default");
+
+        // Turning OFF physically blocks unlocks, keeps lock allowed, and gracefully reports disabled status via MQTT + entry log
+        svc.setRemoteDoorUnlockEnabled(false);
+        pam.sentCommands.clear();
+        mqtt.publishedTopics.clear();
+        mqtt.publishedPayloads.clear();
+
+        handleCmd.invoke(svc, "wallpad/cmd/doorlock/1/set", "unlock");
         checkEquals(0, pam.sentCommands.size(), "doorlock unlock must be blocked when OFF");
-        checkEquals(0, sip.lobbyOpenCount, "lobby_open must be blocked when OFF");
-        checkEquals(0, sip.frontOpenCount, "front_door_open must be blocked when OFF");
+        checkEquals("wallpad/entry/log", mqtt.publishedTopics.get(mqtt.publishedTopics.size() - 1), "doorlock disabled must publish to wallpad/entry/log");
+        check(mqtt.publishedPayloads.get(mqtt.publishedPayloads.size() - 1).contains("도어락 잠금 해제 실패")
+                && mqtt.publishedPayloads.get(mqtt.publishedPayloads.size() - 1).contains("비활성화"),
+                "doorlock disabled payload must explain disabled state");
+
+        handleCmd.invoke(svc, "wallpad/cmd/entry/lobby_open", "OPEN");
+        checkEquals(1, sip.lobbyOpenCount, "lobby_open must be blocked when OFF");
+        String lobbyRejectPayload = mqtt.publishedPayloads.get(mqtt.publishedPayloads.size() - 1);
+        checkEquals("wallpad/entry/log", mqtt.publishedTopics.get(mqtt.publishedTopics.size() - 1), "lobby disabled must publish to wallpad/entry/log");
+        check(lobbyRejectPayload.contains("공동현관 열기 실패") && lobbyRejectPayload.contains("비활성화"),
+                "lobby disabled payload must explain disabled state: " + lobbyRejectPayload);
+        checkEquals(lobbyRejectPayload, sip.lastEntryLog, "lobby disabled message must persist in lastEntryLog");
+
+        handleCmd.invoke(svc, "wallpad/cmd/entry/front_door_open", "OPEN");
+        checkEquals(1, sip.frontOpenCount, "front_door_open must be blocked when OFF");
+        String frontRejectPayload = mqtt.publishedPayloads.get(mqtt.publishedPayloads.size() - 1);
+        checkEquals("wallpad/entry/log", mqtt.publishedTopics.get(mqtt.publishedTopics.size() - 1), "front door disabled must publish to wallpad/entry/log");
+        check(frontRejectPayload.contains("우리집 현관 열기 실패") && frontRejectPayload.contains("비활성화"),
+                "front door disabled payload must explain disabled state: " + frontRejectPayload);
+        checkEquals(frontRejectPayload, sip.lastEntryLog, "front door disabled message must persist in lastEntryLog");
 
         handleCmd.invoke(svc, "wallpad/cmd/doorlock/1/set", "lock");
         check(pam.sentCommands.contains("doorLock:1:doorLock=lock"), "doorlock lock must remain allowed when OFF");
-
-        // Turning ON physically allows remote unlock commands
-        svc.setRemoteDoorUnlockEnabled(true);
-        handleCmd.invoke(svc, "wallpad/cmd/doorlock/1/set", "unlock");
-        handleCmd.invoke(svc, "wallpad/cmd/entry/lobby_open", "OPEN");
-        handleCmd.invoke(svc, "wallpad/cmd/entry/front_door_open", "OPEN");
-        check(pam.sentCommands.contains("doorLock:1:doorLock=unlock"), "doorlock unlock allowed when ON");
-        checkEquals(1, sip.lobbyOpenCount, "lobby_open allowed when ON");
-        checkEquals(1, sip.frontOpenCount, "front_door_open allowed when ON");
     }
 
     private static JSONObject activeAlert(WallpadBridgeService svc) throws Exception {

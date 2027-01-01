@@ -3,6 +3,14 @@
 이 프로젝트의 주요 변경 사항을 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식으로 기록합니다.  
 버전 번호는 [Semantic Versioning](https://semver.org/)을 따릅니다.
 
+## [1.0.9] - 2027-01-01
+
+### Changed
+- MQTT 원격 문열기(`remoteDoorUnlockEnabled`) 기본값을 `ON`으로 변경해 별도 토글 조작 없이 바로 동작하도록 개선했습니다. (물리 터치스크린 전용 ON/OFF 토글 및 웹 API 쓰기 차단은 유지)
+
+### Fixed
+- 원격 문열기가 수동으로 비활성화(`OFF`)되었거나 쿨다운·잘못된 요청으로 거부된 경우 무응답 타임아웃 대신 `wallpad/entry/log`와 월패드 로그에 시각 포함 실패 사유를 즉시 발행하도록 수정했습니다.
+
 ## [1.0.7] - 2026-12-26
 
 ### Added

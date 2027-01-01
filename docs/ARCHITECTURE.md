@@ -96,7 +96,7 @@ flowchart TB
   - 외부 인터넷 요청(GitHub, Open-Meteo, 외부 HA, 크래시 엔드포인트)은 HTTPS만 허용
   - MQTT 브로커는 DNS 리바인딩 방지를 위해 해석된 IP를 검증한 뒤 직접 연결
 - **API 25 최신 루트 CA 번들링**: Android 7.1.1의 만료된 시스템 인증서 문제를 해결하기 위해 `res/raw/bundled_roots.pem`(ISRG Root X1/X2, GTS Root R1/R4, Sectigo, DigiCert)을 `network_security_config.xml`에 신뢰 앵커로 포함합니다.
-- **안전 가드**: 가스밸브 원격 열기 금지, MQTT 원격 문열기 물리 터치스크린 전용 활성화, OTA 업데이트 SHA-256 + 서명 인증서 일치 검증.
+- **안전 가드**: 가스밸브 원격 열기 금지, MQTT 원격 문열기 물리 터치스크린 전용 ON/OFF 토글(기본 ON, 웹 API 쓰기 차단), OTA 업데이트 SHA-256 + 서명 인증서 일치 검증.
 
 ---
 

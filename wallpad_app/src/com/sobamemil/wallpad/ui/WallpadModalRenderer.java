@@ -349,7 +349,7 @@ public final class WallpadModalRenderer {
         }
         int aY = bottom - 50, aB = bottom - 14;
         if (st.hasNativeVendorHome() && st.hasMqttConfigured()) {
-            boolean remoteDoorOn = conn != null && conn.optBoolean("remoteDoorUnlockEnabled", false);
+            boolean remoteDoorOn = conn == null || conn.optBoolean("remoteDoorUnlockEnabled", true);
             th.drawComicButton(c, right - 322, sTop + 8, right - 152, sTop + 36,
                     "원격 문열기: " + (remoteDoorOn ? "ON" : "OFF"),
                     remoteDoorOn ? th.bgCoral : th.bgPanel, th.textPrimary, 12f, pressedIdx == hits.count, true);

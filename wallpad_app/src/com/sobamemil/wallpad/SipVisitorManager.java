@@ -241,6 +241,11 @@ public class SipVisitorManager {
         return lobbyCalling || doorCalling;
     }
 
+    public void setLastEntryLog(String message) {
+        if (message == null || message.trim().isEmpty()) return;
+        lastEntryLog = message.trim();
+    }
+
     public boolean openLobbyDoor() {
         if (!lobbyDoorUnlockInFlight.compareAndSet(false, true)) {
             lastEntryLog = nowStr() + " 공동현관 열기 진행 중 (중복 요청 무시)";
